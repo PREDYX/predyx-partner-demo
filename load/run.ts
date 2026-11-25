@@ -126,8 +126,9 @@ if (env.LOAD_OUT) {
   writeFileSync(env.LOAD_OUT, JSON.stringify(result, null, 2));
 }
 
-// Give the users' balances back to the treasury (best effort).
-for (const id of users) {
+// Give the users' balances back to the treasury (best effort). LOAD_KEEP_BALANCES=1 skips it, so
+// buys still queued after the run are not starved of balance (they would measure the wrong path).
+for (const id of env.LOAD_KEEP_BALANCES === '1' ? [] : users) {
   try {
     const u = await client.users.get(id);
     if (BigInt(String(u.availableSats)) > 0n) await client.users.takeBack(id, { amountSats: String(u.availableSats) });
