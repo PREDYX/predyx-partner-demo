@@ -75,6 +75,22 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: 'E2E-03c',
+    title: 'Create users in bulk: one row per user; sending the same batch again creates nothing',
+    levels: ['test', 'full'],
+    async run(c) {
+      const ids = [user(c, 'bulk-a'), user(c, 'bulk-b'), user(c, 'bulk-c')];
+      await c.client.users.create({ externalUserId: ids[0]! });
+      const first = await c.client.users.createMany(ids.map((externalUserId) => ({ externalUserId })));
+      eq(first.created, 2, 'new users');
+      eq(first.failed, 0, 'refused users');
+      check(first.users.map((u) => u.externalUserId).join() === ids.join(), 'rows in the order sent');
+      const again = await c.client.users.createMany(ids.map((externalUserId) => ({ externalUserId })));
+      eq(again.created, 0, 'new users on the second send');
+      await rejects(() => c.client.users.createMany([{ externalUserId: ids[1]! }, { externalUserId: ids[1]! }]), 400);
+    },
+  },
+  {
     id: 'E2E-03b',
     title: 'User create and read go through the bridge (stub core)',
     levels: ['stub'],

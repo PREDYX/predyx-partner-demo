@@ -235,8 +235,10 @@ ${rows.length ? `<table><tr><th>Market</th><th>Outcomes</th><th>Ends</th></tr>${
     }
     if (path === '/admin/users/bulk' && method === 'POST') {
       const ids = [...new Set(((await readForm(req)).ids ?? '').split(/\s+/).filter(Boolean))].slice(0, 100);
-      const created = await this.createUsers(ids);
-      return redirect(res, `/admin/users?msg=${encodeURIComponent(`${created} new of ${ids.length}`)}`);
+      if (!ids.length) return redirect(res, '/admin/users?err=Enter+at+least+one+id');
+      const { created, failed } = await this.createUsers(ids);
+      const msg = `${created} new of ${ids.length}${failed.length ? `; refused: ${failed.join(', ')}` : ''}`;
+      return redirect(res, `/admin/users?${failed.length ? 'err' : 'msg'}=${encodeURIComponent(msg)}`);
     }
     if (path === '/admin/markets' && method === 'GET') {
       const list = await this.client.markets.list({ status: 'all', limit: 100 });
@@ -302,15 +304,22 @@ ${hook ? jsonBlock(hook) : ''}
     send(res, 404, this.view(v, '<h1>Not found</h1>'));
   }
 
-  /** Creates users that do not exist yet; returns how many were new. */
-  async createUsers(ids: string[]): Promise<number> {
-    let created = 0;
-    for (const externalUserId of ids) {
-      const u = await this.client.users.create({ externalUserId });
-      if (u.created) created++;
-      if (!this.store.user(externalUserId)) this.store.addUser({ externalUserId, displayName: externalUserId, createdAt: u.createdAt ?? new Date().toISOString() });
+  /**
+   * Up to 100 users in one call (`users.createMany`). Existing users come back with
+   * created=false; a refused user (e.g. the sub-user limit) is its own row, the rest still go in.
+   * Returns how many were new and the refusals.
+   */
+  async createUsers(ids: string[]): Promise<{ created: number; failed: string[] }> {
+    const r = await this.client.users.createMany(ids.map((externalUserId) => ({ externalUserId })));
+    const failed: string[] = [];
+    for (const row of r.users) {
+      if (!row.ok) {
+        failed.push(`${row.externalUserId}: ${row.error.code ?? row.error.status}`);
+        continue;
+      }
+      if (!this.store.user(row.externalUserId)) this.store.addUser({ externalUserId: row.externalUserId, displayName: row.displayName ?? row.externalUserId, createdAt: row.createdAt });
     }
-    return created;
+    return { created: r.created, failed };
   }
 
   // ------------------------------------------------------------------ webhooks
