@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="partner-e2e-stub" tests="17" failures="0" skipped="10">
+  <testcase classname="partner-e2e-stub" name="E2E-00 Treasury balance is readable and consistent" time="0.028"></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-03 Create a user; creating it again returns the same user" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-03b User create and read go through the bridge (stub core)" time="0.010"></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-04 Allocate, buy, sell, take back: balances add up" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-04b Allocate through the bridge with an Idempotency-Key (stub core)" time="0.004"></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-05 Limit order: place, see it, cancel it" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-06 Market lifecycle: update, pause, resume, resolve, winner paid" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-06b Void a market: stakes come back" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-08 Every balance move is an event; the feed reads on from a cursor without gaps" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-09 Webhook settings and delivery log are readable" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-10 Idempotency-Key: same request twice is one operation; reused for another body is refused" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="E2E-11 Partner reconciliation reports no drift" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="SEC-01 A request signed by another key pair is refused" time="0.004"></testcase>
+  <testcase classname="partner-e2e-stub" name="SEC-02 Replaying a signed request is refused; so is a changed body or an old timestamp" time="0.011"></testcase>
+  <testcase classname="partner-e2e-stub" name="SEC-03 Another partner&apos;s users and markets are not visible" time="0.000"><skipped message="not on level stub"/></testcase>
+  <testcase classname="partner-e2e-stub" name="SEC-04 Routes that are not in the bridge list do not exist" time="0.003"></testcase>
+  <testcase classname="partner-e2e-stub" name="SEC-08 Withdrawals cannot be requested through the API (panel only, with 2FA)" time="0.002"></testcase>
+</testsuite>

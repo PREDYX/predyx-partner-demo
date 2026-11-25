@@ -1,0 +1,165 @@
+// npm run load
+// One partner's traffic through the SDK (every request really signed), at a target rate, with a
+// mix of reads, trades and money moves. Prints p50/p95/p99 per class and writes a JSON result
+// for the "Ölçümler" table in 06-test-plani.md.
+//
+//   LOAD_RPS=50 LOAD_SECONDS=60 LOAD_USERS=20 LOAD_MIX=read:60,trade:30,money:10 npm run load
+//   LOAD_SCENARIO=LOAD-02 LOAD_OUT=results/load-02.json ...
+//
+// Never against prod: it creates users and moves (small) amounts.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { PredyxApiError, type Market, type PredyxClient } from '@predyx/partner-sdk';
+import { loadConfig } from '../src/config.ts';
+import { createPredyx } from '../src/predyx.ts';
+
+type Cls = 'read' | 'trade' | 'money';
+
+const cfg = await loadConfig();
+if (cfg.deployEnv === 'prod') throw new Error('load tests never run against prod (06-test-plani.md §1)');
+const env = process.env;
+const rps = Number(env.LOAD_RPS ?? 20);
+const seconds = Number(env.LOAD_SECONDS ?? 30);
+const userCount = Number(env.LOAD_USERS ?? 10);
+const concurrency = Number(env.LOAD_CONCURRENCY ?? 64);
+const allocateSats = BigInt(env.LOAD_ALLOCATE_SATS ?? 5_000);
+const mix = parseMix(env.LOAD_MIX ?? 'read:60,trade:30,money:10');
+const scenario = env.LOAD_SCENARIO ?? 'LOAD-02';
+const { client } = createPredyx(cfg);
+const runId = `load${Date.now().toString(36)}`;
+
+console.log(`partner-demo load: ${scenario} ${cfg.mode === 'live' ? cfg.baseUrl : 'in-memory bridge'} rps=${rps} for ${seconds}s, users=${userCount}, mix=${JSON.stringify(mix)}`);
+
+// ---------------------------------------------------------------- setup (not measured)
+const users: string[] = [];
+for (let i = 0; i < userCount; i++) {
+  const id = `${runId}-u${i}`;
+  await client.users.create({ externalUserId: id });
+  await client.users.allocate(id, { amountSats: allocateSats.toString() });
+  users.push(id);
+}
+const market = await setupMarket(client);
+const outcome = market.outcomes[0]!.outcomeId;
+console.log(`setup: ${users.length} users with ${allocateSats} sat each, market ${market.marketId}`);
+
+// ---------------------------------------------------------------- run
+const samples: Record<Cls, number[]> = { read: [], trade: [], money: [] };
+const statuses = new Map<string, number>();
+let inFlight = 0;
+let dropped = 0;
+const pick = () => users[Math.floor(Math.random() * users.length)]!;
+
+const ops: Record<Cls, () => Promise<unknown>> = {
+  read: () => {
+    const r = Math.random();
+    if (r < 0.4) return client.users.get(pick());
+    if (r < 0.7) return client.markets.prices(market.marketId);
+    if (r < 0.9) return client.balance();
+    return client.markets.orderbook(market.marketId, outcome);
+  },
+  trade: () => client.trades.create({ externalUserId: pick(), marketId: market.marketId, outcomeId: outcome, side: 'buy', amountSats: '10' }),
+  money: () => (Math.random() < 0.5 ? client.users.allocate(pick(), { amountSats: '5' }) : client.users.takeBack(pick(), { amountSats: '5' })),
+};
+
+async function fire(cls: Cls): Promise<void> {
+  if (inFlight >= concurrency) {
+    dropped++;
+    return;
+  }
+  inFlight++;
+  const t0 = performance.now();
+  let key = 'ok';
+  try {
+    await ops[cls]();
+  } catch (err) {
+    key = err instanceof PredyxApiError ? `${err.status}${err.code ? ` ${err.code}` : ''}` : `network ${(err as Error).message.slice(0, 60)}`;
+  } finally {
+    samples[cls].push(performance.now() - t0);
+    statuses.set(`${cls} ${key}`, (statuses.get(`${cls} ${key}`) ?? 0) + 1);
+    inFlight--;
+  }
+}
+
+const started = Date.now();
+const end = started + seconds * 1000;
+const pending: Promise<void>[] = [];
+let sent = 0;
+while (Date.now() < end) {
+  const due = Math.floor(((Date.now() - started) / 1000) * rps);
+  while (sent < due) {
+    pending.push(fire(chooseClass()));
+    sent++;
+  }
+  await new Promise((r) => setTimeout(r, 5));
+}
+await Promise.all(pending);
+const elapsed = (Date.now() - started) / 1000;
+
+// ---------------------------------------------------------------- report
+const result = {
+  scenario,
+  at: new Date().toISOString(),
+  target: cfg.mode === 'live' ? cfg.baseUrl : 'test-mode',
+  settings: { rps, seconds, users: userCount, concurrency, mix },
+  achievedRps: Number((sent / elapsed).toFixed(1)),
+  droppedAtClient: dropped,
+  latencyMs: Object.fromEntries(Object.entries(samples).map(([k, v]) => [k, summary(v)])),
+  outcomes: Object.fromEntries([...statuses.entries()].sort()),
+};
+console.log(JSON.stringify(result, null, 2));
+if (env.LOAD_OUT) {
+  mkdirSync(dirname(env.LOAD_OUT), { recursive: true });
+  writeFileSync(env.LOAD_OUT, JSON.stringify(result, null, 2));
+}
+
+// Give the users' balances back to the treasury (best effort).
+for (const id of users) {
+  try {
+    const u = await client.users.get(id);
+    if (BigInt(String(u.availableSats)) > 0n) await client.users.takeBack(id, { amountSats: String(u.availableSats) });
+  } catch {
+    /* left for the next reconciliation look */
+  }
+}
+
+function chooseClass(): Cls {
+  let r = Math.random() * (mix.read + mix.trade + mix.money);
+  for (const c of ['read', 'trade', 'money'] as const) {
+    if ((r -= mix[c]) < 0) return c;
+  }
+  return 'read';
+}
+
+function parseMix(s: string): Record<Cls, number> {
+  const out: Record<Cls, number> = { read: 0, trade: 0, money: 0 };
+  for (const part of s.split(',')) {
+    const [k, v] = part.split(':');
+    if (k === 'read' || k === 'trade' || k === 'money') out[k] = Number(v);
+  }
+  return out;
+}
+
+function summary(v: number[]) {
+  if (!v.length) return { n: 0 };
+  const s = [...v].sort((a, b) => a - b);
+  const q = (p: number) => Number(s[Math.min(s.length - 1, Math.floor(p * s.length))]!.toFixed(1));
+  return { n: s.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: Number(s[s.length - 1]!.toFixed(1)) };
+}
+
+async function setupMarket(c: PredyxClient): Promise<Market> {
+  if (env.LOAD_MARKET_ID) return c.markets.get(env.LOAD_MARKET_ID);
+  const m = await c.markets.create({
+    title: `Load test market [${runId}]`,
+    type: 'binary',
+    outcomes: [{ title: 'Yes' }, { title: 'No' }],
+    endTime: new Date(Date.now() + 86_400_000).toISOString(),
+    ...(cfg.mode === 'live' ? { liquiditySats: env.LOAD_MARKET_LIQUIDITY_SATS ?? '100000' } : {}),
+  });
+  for (let i = 0; i < 60 && cfg.mode === 'live'; i++) {
+    const got = await c.markets.get(m.marketId);
+    if (got.status === 'open') return got;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return m;
+}

@@ -1,0 +1,27 @@
+{
+  "name": "predyx-partner-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small but complete partner site on the Predyx partner SDK: login, treasury, users, markets, trading, events and webhooks. Also the e2e suite and the load generator.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "test": "node --test --test-reporter=spec test/*.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "e2e": "node e2e/run.ts",
+    "load": "node load/run.ts",
+    "keygen": "predyx keygen"
+  },
+  "dependencies": {
+    "@predyx/partner-sdk": "file:../partner-sdk",
+    "socket.io-client": "4.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "typescript": "5.9.3"
+  }
+}

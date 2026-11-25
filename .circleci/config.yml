@@ -1,0 +1,220 @@
+version: 2.1
+
+# partner-demo pipeline (partner-gecis/06-test-plani.md §3).
+#
+# Every push: unit tests + e2e in test mode, and level 1 (Docker bridge with the stub core).
+# development: deploy to the test server, then level 3 e2e there (the server's address is the
+#   one approved for the demo's API key; CI machines are not).
+# master: approval, deploy to prod, then the read-only smoke test.
+# Other repos (services, bridge-auth) can run only the test-env e2e after their own deploy:
+#   POST https://circleci.com/api/v2/project/<slug>/pipeline
+#   {"branch":"development","parameters":{"e2e_only":true}}
+#
+# Needs: context predyx-partner-repos (PARTNER_SDK_REPO, BRIDGE_AUTH_REPO: git URLs readable with
+# the project's checkout key); predyx-<env>-ssh-secrets; predyx-partner-demo-<env> (plain
+# settings); predyx-<env>-infisical-secrets (Infisical machine identity).
+
+parameters:
+  e2e_only:
+    type: boolean
+    default: false
+
+executors:
+  node:
+    docker:
+      - image: cimg/node:22.19.0
+  machine:
+    machine:
+      image: ubuntu-2404:current
+
+commands:
+  checkout_with_sdk:
+    steps:
+      - checkout
+      - run:
+          name: Check out partner-sdk next to this repo
+          command: git clone --depth 1 "$PARTNER_SDK_REPO" ../partner-sdk
+      - run:
+          name: Install (SDK built and packed, installed like a partner would)
+          command: scripts/install-sdk.sh ../partner-sdk
+
+  write_env:
+    parameters:
+      env:
+        type: enum
+        enum: ["test", "prod"]
+    steps:
+      - run:
+          name: Write .env (plain settings from the context; secrets come from Infisical at start)
+          command: |
+            {
+              echo "## Created by CircleCI"
+              echo "DEPLOY_ENV=<< parameters.env >>"
+              echo "NODE_ENV=production"
+              echo "PREDYX_MODE=live"
+              echo "PREDYX_BASE_URL=$PREDYX_BASE_URL"
+              echo "PREDYX_KEY_ID=$PREDYX_KEY_ID"
+              echo "PREDYX_WEBHOOK_PUBLIC_KEY=$PREDYX_WEBHOOK_PUBLIC_KEY"
+              echo "HOST=127.0.0.1"
+              echo "PORT=${DEMO_PORT:-3200}"
+              echo "DEMO_PUBLIC_URL=$DEMO_PUBLIC_URL"
+              echo "DEMO_DATA_DIR=${DEMO_DATA_DIR:-./data}"
+              echo "DEMO_EVENT_POLL_MS=${DEMO_EVENT_POLL_MS:-5000}"
+              echo "DEMO_LIVE_EVENTS=${DEMO_LIVE_EVENTS:-false}"
+              echo "SECRETS_PROVIDER=infisical"
+              echo "INFISICAL_PROJECT_ID=$INFISICAL_PROJECT_ID"
+              echo "INFISICAL_CLIENT_ID=$INFISICAL_CLIENT_ID"
+              echo "INFISICAL_CLIENT_SECRET=$INFISICAL_CLIENT_SECRET"
+              echo "INFISICAL_SECRET_PATH=/partner-demo"
+            } > .env
+
+jobs:
+  unit:
+    executor: node
+    steps:
+      - checkout_with_sdk
+      - run: npm run typecheck
+      - run: npm test
+      - run:
+          name: e2e, test mode (in-memory bridge)
+          command: mkdir -p results && E2E_JUNIT=results/e2e-test.xml npm run e2e
+      - store_test_results:
+          path: results
+
+  e2e_bridge_stub:
+    executor: machine
+    steps:
+      - run:
+          name: Node 22
+          command: |
+            curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - >/dev/null
+            sudo apt-get install -y nodejs >/dev/null
+            node --version
+      - checkout_with_sdk
+      - run:
+          name: Check out bridge-auth next to this repo
+          command: git clone --depth 1 "$BRIDGE_AUTH_REPO" ../bridge-auth
+      - run:
+          name: Level 1 - Docker bridge (stub core) + e2e through it
+          command: scripts/e2e-bridge-stub.sh ../bridge-auth
+      - store_test_results:
+          path: results
+
+  deploy:
+    parameters:
+      env:
+        type: enum
+        enum: ["test", "prod"]
+    executor: node
+    steps:
+      - checkout_with_sdk
+      - write_env:
+          env: << parameters.env >>
+      - run:
+          name: Bundle (node_modules included; the SDK is not on a registry yet)
+          command: |
+            npm prune --omit=dev
+            tar czf demo.tar.gz src e2e load package.json package-lock.json ecosystem.config.cjs .env node_modules
+      - run:
+          name: Copy to the server and restart
+          command: |
+            scp -o StrictHostKeyChecking=no demo.tar.gz "$SSH_USER@$SSH_HOST:$DEMO_PATH/"
+            ssh -o StrictHostKeyChecking=no "$SSH_USER@$SSH_HOST" "
+              set -e
+              cd $DEMO_PATH
+              rm -rf src e2e load node_modules .env
+              tar xzf demo.tar.gz && rm demo.tar.gz
+              pm2 startOrRestart ecosystem.config.cjs && pm2 save
+              sleep 3
+              curl -fsS http://127.0.0.1:${DEMO_PORT:-3200}/health
+            "
+
+  e2e_remote:
+    parameters:
+      env:
+        type: enum
+        enum: ["test", "prod"]
+    executor: node
+    steps:
+      - run:
+          name: e2e on the << parameters.env >> server (its address is the approved one)
+          command: |
+            set +e
+            MODE=$([ "<< parameters.env >>" = "prod" ] && echo "E2E_READ_ONLY=yes" || echo "E2E_LEVEL=full")
+            ssh -o StrictHostKeyChecking=no "$SSH_USER@$SSH_HOST" "
+              cd $DEMO_PATH && mkdir -p results &&
+              env $MODE E2E_JUNIT=results/e2e-remote.xml node e2e/run.ts
+            "; status=$?
+            mkdir -p results
+            scp -o StrictHostKeyChecking=no "$SSH_USER@$SSH_HOST:$DEMO_PATH/results/e2e-remote.xml" results/ || true
+            exit $status
+      - store_test_results:
+          path: results
+
+workflows:
+  version: 2
+
+  verify:
+    when:
+      not: << pipeline.parameters.e2e_only >>
+    jobs:
+      - unit:
+          context: [predyx-partner-repos]
+          filters: { branches: { ignore: [development, master] } }
+      - e2e_bridge_stub:
+          context: [predyx-partner-repos]
+          filters: { branches: { ignore: [development, master] } }
+
+  test_env:
+    when:
+      not: << pipeline.parameters.e2e_only >>
+    jobs:
+      - unit:
+          context: [predyx-partner-repos]
+          filters: { branches: { only: development } }
+      - e2e_bridge_stub:
+          context: [predyx-partner-repos]
+          filters: { branches: { only: development } }
+      - deploy:
+          env: test
+          requires: [unit, e2e_bridge_stub]
+          context: [predyx-partner-repos, predyx-test-ssh-secrets, predyx-partner-demo-test, predyx-test-infisical-secrets]
+          filters: { branches: { only: development } }
+      - e2e_remote:
+          env: test
+          requires: [deploy]
+          context: [predyx-test-ssh-secrets, predyx-partner-demo-test]
+          filters: { branches: { only: development } }
+
+  prod:
+    when:
+      not: << pipeline.parameters.e2e_only >>
+    jobs:
+      - unit:
+          context: [predyx-partner-repos]
+          filters: { branches: { only: master } }
+      - e2e_bridge_stub:
+          context: [predyx-partner-repos]
+          filters: { branches: { only: master } }
+      - hold:
+          type: approval
+          requires: [unit, e2e_bridge_stub]
+          filters: { branches: { only: master } }
+      - deploy:
+          env: prod
+          requires: [hold]
+          context: [predyx-partner-repos, predyx-prod-ssh-secrets, predyx-partner-demo-prod, predyx-prod-infisical-secrets]
+          filters: { branches: { only: master } }
+      - e2e_remote:
+          env: prod
+          requires: [deploy]
+          context: [predyx-prod-ssh-secrets, predyx-partner-demo-prod]
+          filters: { branches: { only: master } }
+
+  # Triggered by other repos after their test deploy: is the partner path still whole?
+  e2e_after_service_deploy:
+    when: << pipeline.parameters.e2e_only >>
+    jobs:
+      - e2e_remote:
+          env: test
+          context: [predyx-test-ssh-secrets, predyx-partner-demo-test]
