@@ -27,6 +27,8 @@ const concurrency = Number(env.LOAD_CONCURRENCY ?? 64);
 const allocateSats = BigInt(env.LOAD_ALLOCATE_SATS ?? 5_000);
 const mix = parseMix(env.LOAD_MIX ?? 'read:60,trade:30,money:10');
 const scenario = env.LOAD_SCENARIO ?? 'LOAD-02';
+// A market buy is at least 100 sats (400 below that).
+const tradeSats = env.LOAD_TRADE_SATS ?? '100';
 const timing = createTimingRecorder();
 // Live: the same client as createPredyx, plus onTiming (bridge-auth and service times from the
 // X-Bridge-Timing / Server-Timing headers). The in-memory bridge sends neither header.
@@ -65,7 +67,7 @@ const ops: Record<Cls, () => Promise<unknown>> = {
     if (r < 0.9) return client.balance();
     return client.markets.orderbook(market.marketId, outcome);
   },
-  trade: () => client.trades.create({ externalUserId: pick(), marketId: market.marketId, outcomeId: outcome, side: 'buy', amountSats: '10' }),
+  trade: () => client.trades.create({ externalUserId: pick(), marketId: market.marketId, outcomeId: outcome, side: 'buy', amountSats: tradeSats }),
   money: () => (Math.random() < 0.5 ? client.users.allocate(pick(), { amountSats: '5' }) : client.users.takeBack(pick(), { amountSats: '5' })),
 };
 
