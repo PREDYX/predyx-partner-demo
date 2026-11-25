@@ -9,8 +9,9 @@
 // Never against prod: it creates users and moves (small) amounts.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
-import { PredyxApiError, type Market, type PredyxClient } from '@predyx/partner-sdk';
+import { PredyxApiError, PredyxClient, type Market } from '@predyx/partner-sdk';
 import { loadConfig } from '../src/config.ts';
 import { createPredyx } from '../src/predyx.ts';
 
@@ -26,7 +27,13 @@ const concurrency = Number(env.LOAD_CONCURRENCY ?? 64);
 const allocateSats = BigInt(env.LOAD_ALLOCATE_SATS ?? 5_000);
 const mix = parseMix(env.LOAD_MIX ?? 'read:60,trade:30,money:10');
 const scenario = env.LOAD_SCENARIO ?? 'LOAD-02';
-const { client } = createPredyx(cfg);
+const timing = createTimingRecorder();
+// Live: the same client as createPredyx, plus onTiming (bridge-auth and service times from the
+// X-Bridge-Timing / Server-Timing headers). The in-memory bridge sends neither header.
+const client: PredyxClient =
+  cfg.mode === 'live'
+    ? new PredyxClient(timing.withOptions({ keyId: cfg.keyId, privateKey: cfg.privateKeyPem, baseUrl: cfg.baseUrl }))
+    : createPredyx(cfg).client;
 const runId = `load${Date.now().toString(36)}`;
 
 console.log(`partner-demo load: ${scenario} ${cfg.mode === 'live' ? cfg.baseUrl : 'in-memory bridge'} rps=${rps} for ${seconds}s, users=${userCount}, mix=${JSON.stringify(mix)}`);
@@ -71,7 +78,7 @@ async function fire(cls: Cls): Promise<void> {
   const t0 = performance.now();
   let key = 'ok';
   try {
-    await ops[cls]();
+    await timing.run(cls, ops[cls]);
   } catch (err) {
     key = err instanceof PredyxApiError ? `${err.status}${err.code ? ` ${err.code}` : ''}` : `network ${(err as Error).message.slice(0, 60)}`;
   } finally {
@@ -106,6 +113,10 @@ const result = {
   droppedAtClient: dropped,
   latencyMs: Object.fromEntries(Object.entries(samples).map(([k, v]) => [k, summary(v)])),
   outcomes: Object.fromEntries([...statuses.entries()].sort()),
+  // Per class, from onTiming: client = whole SDK call (with retries), bridgeAuth = bridge-auth's own
+  // total (X-Bridge-Timing), service = the core service's total (Server-Timing), steps = p50/p95
+  // of each service step and bridge-auth phase. Empty when the target sends no timing headers.
+  timingMs: timing.summary(),
 };
 console.log(JSON.stringify(result, null, 2));
 if (env.LOAD_OUT) {
@@ -121,6 +132,54 @@ for (const id of users) {
   } catch {
     /* left for the next reconciliation look */
   }
+}
+
+/** Collects onTiming per load class (AsyncLocalStorage carries the class into the callback). */
+function createTimingRecorder() {
+  interface TimingInfo {
+    totalMs: number;
+    attempts: number;
+    serverTiming?: Record<string, number>;
+    bridgeTiming?: Record<string, number>;
+  }
+  type Bucket = { client: number[]; bridgeAuth: number[]; service: number[]; retried: number; steps: Map<string, number[]> };
+  const als = new AsyncLocalStorage<Cls>();
+  const buckets = new Map<Cls, Bucket>();
+  const push = (m: Map<string, number[]>, k: string, v: number) => (m.get(k) ?? m.set(k, []).get(k)!).push(v);
+  const onTiming = (t: TimingInfo) => {
+    const cls = als.getStore();
+    if (!cls) return; // setup and clean-up calls are not measured
+    let b = buckets.get(cls);
+    if (!b) buckets.set(cls, (b = { client: [], bridgeAuth: [], service: [], retried: 0, steps: new Map() }));
+    b.client.push(t.totalMs);
+    if (t.attempts > 1) b.retried++;
+    if (t.bridgeTiming?.total !== undefined) b.bridgeAuth.push(t.bridgeTiming.total);
+    if (t.serverTiming?.total !== undefined) b.service.push(t.serverTiming.total);
+    for (const [k, v] of Object.entries(t.serverTiming ?? {})) if (k !== 'total') push(b.steps, `service.${k}`, v);
+    for (const [k, v] of Object.entries(t.bridgeTiming ?? {})) if (k !== 'total') push(b.steps, `bridgeAuth.${k}`, v);
+  };
+  const pq = (v: number[]) => {
+    const s = summary(v);
+    return s.n ? { n: s.n, p50: s.p50, p95: s.p95 } : { n: 0 };
+  };
+  return {
+    run: <T>(cls: Cls, fn: () => Promise<T>) => als.run(cls, fn),
+    /** Adds onTiming; typed loosely so this also builds against an SDK without the option. */
+    withOptions: <O extends object>(o: O): O => ({ ...o, onTiming }) as O,
+    summary: () =>
+      Object.fromEntries(
+        [...buckets.entries()].map(([cls, b]) => [
+          cls,
+          {
+            client: pq(b.client),
+            bridgeAuth: pq(b.bridgeAuth),
+            service: pq(b.service),
+            retried: b.retried,
+            steps: Object.fromEntries([...b.steps.entries()].sort().map(([k, v]) => [k, pq(v)])),
+          },
+        ]),
+      ),
+  };
 }
 
 function chooseClass(): Cls {
