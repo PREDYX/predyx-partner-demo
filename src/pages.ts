@@ -50,7 +50,7 @@ export const loginPage = () => `
 <h1>Log in to the demo site</h1>
 <p class="muted">This stands in for your own login. On first login the demo creates the Predyx user with <code>client.users.create({ externalUserId })</code>; Predyx never sees your users' passwords.</p>
 <form method="post" action="/login" class="inline card" style="max-width:520px">
-  <input name="name" placeholder="your name, e.g. alice" required maxlength="40" pattern="[A-Za-z0-9._-]+" autofocus>
+  <input name="name" placeholder="a nickname, e.g. player1" required maxlength="40" pattern="[A-Za-z0-9._-]+" autofocus>
   <button>Continue</button>
 </form>`;
 

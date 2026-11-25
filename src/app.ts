@@ -219,7 +219,7 @@ ${rows.length ? `<table><tr><th>Market</th><th>Outcomes</th><th>Ends</th></tr>${
   <button>Move</button>
 </form>
 <h2>Create users in bulk (one id per line)</h2>
-<form method="post" action="/admin/users/bulk" class="card"><textarea name="ids" placeholder="demo-bob&#10;demo-carol"></textarea><p><button>Create</button></p></form>
+<form method="post" action="/admin/users/bulk" class="card"><textarea name="ids" placeholder="demo-user-2&#10;demo-user-3"></textarea><p><button>Create</button></p></form>
 <h2>All users</h2>
 <table><tr><th>externalUserId</th><th>Available</th><th>Locked</th><th>Status</th></tr>${list.users
         .map((u) => `<tr><td>${esc(u.externalUserId)}</td><td>${sats(u.availableSats)}</td><td>${sats(u.lockedSats)}</td><td>${esc(u.status)}</td></tr>`)
