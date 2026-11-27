@@ -81,6 +81,11 @@ test('site: login creates the Predyx user; admin gives balance; user trades; gua
   assert.equal(String((await predyx.client.users.get('demo-alice')).availableSats), '600');
 
   assert.equal((await post('/admin/allocate', { externalUserId: 'demo-alice', amountSats: '1', direction: 'allocate' }, { ...admin, origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post('/admin/allocate', { externalUserId: 'demo-alice', amountSats: '1', direction: 'allocate' }, { ...admin, origin: 'null' })).status, 403);
+  // Same site under another name for this machine (localhost vs 127.0.0.1): the browser's Origin matches its Host.
+  const port = new URL(base).port;
+  const viaLocalhost = await fetch(`http://localhost:${port}/admin/allocate`, { method: 'POST', redirect: 'manual', headers: { ...admin, ...{ 'content-type': 'application/x-www-form-urlencoded' }, origin: `http://localhost:${port}` }, body: new URLSearchParams({ externalUserId: 'demo-alice', amountSats: '1', direction: 'allocate' }).toString() }).catch(() => null);
+  if (viaLocalhost) assert.equal(viaLocalhost.status, 303);
   const tooBig = await post('/admin/allocate', { externalUserId: 'demo-alice', amountSats: '9999999', direction: 'allocate' }, admin);
   assert.equal(tooBig.status, 400);
   assert.match(await tooBig.text(), /PARTNER_LIMIT_MAX_ALLOCATE_SATS/);

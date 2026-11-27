@@ -352,10 +352,26 @@ ${hook ? jsonBlock(hook) : ''}
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
-  /** Forms post back to this site only (the admin uses basic auth, which a browser would send cross-site). */
+  /**
+   * Forms post back to this site only (the admin uses basic auth, which a browser would send
+   * cross-site). Same site = the Origin is DEMO_PUBLIC_URL, or the address the browser used for this
+   * very request (Host), so 127.0.0.1 and localhost both work; another site's Origin never matches.
+   */
   private checkOrigin(req: Req): void {
     const origin = req.headers.origin;
-    if (origin && origin !== new URL(this.cfg.publicUrl).origin) throw new HttpError(403, 'cross-site form post refused');
+    if (!origin || origin === 'null') {
+      if (origin === 'null') throw new HttpError(403, 'cross-site form post refused');
+      return;
+    }
+    let host: string;
+    try {
+      host = new URL(origin).host;
+    } catch {
+      throw new HttpError(403, 'cross-site form post refused');
+    }
+    if (origin === new URL(this.cfg.publicUrl).origin) return;
+    if (req.headers.host && host === req.headers.host) return;
+    throw new HttpError(403, 'cross-site form post refused');
   }
 
   private view(o: Omit<Parameters<typeof layout>[0], 'mode'>, body: string): string {
