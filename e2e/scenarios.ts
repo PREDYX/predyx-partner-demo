@@ -21,7 +21,7 @@ async function waitFor<T>(what: string, fn: () => Promise<T | null | undefined |
   }
 }
 
-async function newMarket(c: Ctx, title: string, pricing?: 'lmsr' | 'hybrid'): Promise<Market> {
+async function newMarket(c: Ctx, title: string, pricing?: 'lmsr' | 'clob'): Promise<Market> {
   const liquidity = sats(c.env, 'E2E_MARKET_LIQUIDITY_SATS', 10_000);
   const m = await c.client.markets.create({
     title: `${title} [${c.runId}]`,
@@ -29,7 +29,8 @@ async function newMarket(c: Ctx, title: string, pricing?: 'lmsr' | 'hybrid'): Pr
     type: 'binary',
     outcomes: [{ title: 'Yes' }, { title: 'No' }],
     endTime: new Date(Date.now() + 2 * 86_400_000).toISOString(),
-    ...(c.level === 'full' ? { liquiditySats: liquidity.toString() } : {}),
+    // A pure order book has no curve to fund (the API refuses liquiditySats on clob).
+    ...(c.level === 'full' && pricing !== 'clob' ? { liquiditySats: liquidity.toString() } : {}),
     ...(pricing ? { pricing } : {}),
   } as Parameters<typeof c.client.markets.create>[0]);
   if (c.level !== 'full') return m;
@@ -147,8 +148,9 @@ export const scenarios: Scenario[] = [
     levels: ['full'],
     async run(c) {
       const id = await fundedUser(c, 'u05', sats(c.env, 'E2E_ALLOCATE_SATS', 2_000));
-      // Limit and stop orders need an order book: hybrid (lmsr refuses them with 400).
-      const m = await newMarket(c, 'E2E-05 limit', c.level === 'full' ? 'hybrid' : undefined);
+      // Limit and stop orders need an order book: a pure clob market (lmsr refuses them with 400;
+      // hybrid is legacy and not tested).
+      const m = await newMarket(c, 'E2E-05 limit', c.level === 'full' ? 'clob' : undefined);
       const placed = (await c.client.orders.create({ externalUserId: id, marketId: m.marketId, outcomeId: m.outcomes[0]!.outcomeId, side: 'buy', type: 'limit', shares: 100, price: 0.05 })) as { orderId?: string; order?: { orderId?: string } };
       const orderId = placed.orderId ?? placed.order?.orderId;
       check(orderId, 'order id returned');
