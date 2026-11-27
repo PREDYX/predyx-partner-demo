@@ -114,13 +114,25 @@ test('site: pages show SDK data; guests browse, the portfolio needs a login; no 
   assert.match(home.headers.get('content-security-policy') ?? '', /script-src 'self'/);
   // Pages are made of UI kit components; the header's category links come from the SDK.
   const html = await home.text();
-  for (const tag of ['<predyx-markets card="featured"', '<predyx-portfolio-summary', '<predyx-markets heading="Quick predict"', '<predyx-categories', '<predyx-balance sign-in-href="/login">']) assert.ok(html.includes(tag), tag);
+  for (const tag of [
+    '<predyx-config base-url="/predyx"',
+    '<predyx-markets layout="carousel" card="featured"',
+    '<predyx-portfolio-summary',
+    '<predyx-categories layout="chips"',
+    '<predyx-markets heading="Quick predict"',
+    '<predyx-markets heading="Trending" card="spark" sort="trending" limit="20" infinite',
+    '<predyx-balance sign-in-href="/login">',
+    '<predyx-notifications',
+  ])
+    assert.ok(html.includes(tag), tag);
   assert.match(html, /href="\/markets\?category=city">City</);
-  assert.match(await (await fetch(`${base}/markets?category=city`)).text(), /<predyx-markets heading="City" category="city"/);
+  assert.match(await (await fetch(`${base}/markets?category=city&sort=ending`)).text(), /<predyx-markets heading="City" category="city" sort="ending" limit="30" infinite/);
   assert.match(await (await fetch(`${base}/markets?q=%22%3E%3Cscript%3E`)).text(), /q="&quot;&gt;&lt;script&gt;"/);
+  assert.match(await (await fetch(`${base}/watchlist`)).text(), /<predyx-markets heading="Watchlist" watchlist/);
   const page = await (await fetch(`${base}/markets/${m.marketId}`)).text();
   assert.match(page, new RegExp(`<predyx-market market-id="${m.marketId}"`));
   assert.match(page, new RegExp(`<predyx-orders class="card pad2" market-id="${m.marketId}"`));
+  assert.match(page, new RegExp(`category="city" exclude="${m.marketId}"`));
   assert.equal((await fetch(`${base}/markets/00000000-0000-4000-8000-000000000000`)).status, 404);
 
   const portfolio = await fetch(base + '/portfolio', { redirect: 'manual' });
@@ -136,7 +148,7 @@ test('site: pages show SDK data; guests browse, the portfolio needs a login; no 
   assert.equal((await fetch(base + '/', { headers: { cookie: ghost } })).status, 200);
   assert.equal((await predyx.client.users.get('demo-ghost')).externalUserId, 'demo-ghost');
 
-  for (const a of ['/assets/site.js', '/assets/predyx-ui-kit.js']) {
+  for (const a of ['/assets/site.js', '/assets/predyx-ui-kit.js', '/assets/socket.io.js']) {
     const r = await fetch(base + a);
     assert.equal(r.status, 200, a);
     assert.match(r.headers.get('content-type') ?? '', /javascript/);
@@ -194,4 +206,54 @@ test('site: the UI kit handler trades for the logged-in user only; orders, resol
   const mine = (await (await kit('/me/transactions?limit=5')).json()) as { transactions: Array<{ type: string }> };
   assert.equal(mine.transactions[0]!.type, 'payout');
   assert.match(await (await fetch(base + '/portfolio', { headers: { cookie } })).text(), /<predyx-transactions/);
+});
+
+test('live: /predyx/events sends each browser its own user\'s events and every market event; trades route', async (t) => {
+  const cfg = await cfgFrom({});
+  const predyx = createPredyx(cfg);
+  const app = new DemoApp(cfg, predyx, new DemoStore(null));
+  const server = app.server().listen(0, '127.0.0.1');
+  t.after(() => {
+    app.closeStreams();
+    server.close();
+  });
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const c = predyx.client;
+  const login = async (name: string) => (await fetch(base + '/login', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `name=${name}` })).headers.get('set-cookie')!.split(';')[0]!;
+  const dan = await login('dan');
+  const eve = await login('eve');
+
+  // Read each stream's events into an array.
+  const listen = async (cookie: string) => {
+    const got: string[] = [];
+    const ctrl = new AbortController();
+    const res = await fetch(base + '/predyx/events', { headers: { cookie }, signal: ctrl.signal });
+    assert.match(res.headers.get('content-type') ?? '', /text\/event-stream/);
+    void (async () => {
+      const dec = new TextDecoder();
+      for await (const chunk of res.body!) for (const line of dec.decode(chunk).split('\n')) if (line.startsWith('data: ')) got.push((JSON.parse(line.slice(6)) as { type: string }).type);
+    })().catch(() => {});
+    return { got, stop: () => ctrl.abort() };
+  };
+  const danEvents = await listen(dan);
+  const eveEvents = await listen(eve);
+  t.after(() => {
+    danEvents.stop();
+    eveEvents.stop();
+  });
+
+  const m = await c.markets.create({ title: 'Sun tomorrow?', outcomes: [{ title: 'Yes' }, { title: 'No' }], endTime: new Date(Date.now() + 86_400_000).toISOString() });
+  await c.users.allocate('demo-dan', { amountSats: 5_000 });
+  await c.trades.create({ externalUserId: 'demo-dan', marketId: m.marketId, outcomeId: m.outcomes[0]!.outcomeId, side: 'buy', amountSats: 1_000 });
+  await c.markets.resolve(m.marketId, m.outcomes[0]!.outcomeId);
+  await app.events.poll();
+  await new Promise((r) => setTimeout(r, 100));
+
+  assert.deepEqual(danEvents.got, ['balance.allocated', 'trade.filled', 'payout.credited', 'market.resolved']);
+  assert.deepEqual(eveEvents.got, ['market.resolved']);
+
+  const trades = (await (await fetch(`${base}/predyx/markets/${m.marketId}/trades?limit=5`)).json()) as { trades: Array<{ side: string; trader: string }> };
+  assert.equal(trades.trades[0]!.side, 'buy');
+  assert.match(trades.trades[0]!.trader, /^pu_[0-9a-f]{8}$/);
 });

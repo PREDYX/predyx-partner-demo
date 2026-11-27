@@ -81,7 +81,7 @@ export interface LayoutOpts {
   mode: 'test' | 'live';
   brand: string;
   /** Current section, for the nav highlight. */
-  active?: 'home' | 'markets' | 'portfolio' | 'admin';
+  active?: 'home' | 'markets' | 'watchlist' | 'portfolio' | 'admin';
   user?: { id: string; name: string } | null;
   admin?: boolean;
   adminSection?: 'treasury' | 'users' | 'markets' | 'events';
@@ -103,7 +103,7 @@ export function layout(o: LayoutOpts, body: string): string {
     : `<a href="/"${on('home')}>Home</a><a href="/markets"${on('markets')}>Markets</a>${(o.categories ?? [])
         .slice(0, 3)
         .map((c) => `<a href="/markets?category=${encodeURIComponent(c)}">${esc(label(c))}</a>`)
-        .join('')}${o.user ? `<a href="/portfolio"${on('portfolio')}>Portfolio</a>` : ''}`;
+        .join('')}<a href="/watchlist"${on('watchlist')}>Watchlist</a>${o.user ? `<a href="/portfolio"${on('portfolio')}>Portfolio</a>` : ''}`;
   const acct = o.admin
     ? `<span class="pill">admin</span>`
     : o.user
@@ -118,11 +118,13 @@ export function layout(o: LayoutOpts, body: string): string {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <style>${CSS}</style><script type="module" src="/assets/site.js"></script></head><body${data}>
+${o.admin ? '' : '<predyx-config base-url="/predyx" locale="en" price-format="cents" theme="dark" events></predyx-config>'}
 ${o.mode === 'test' ? `<div class="banner"><b>TEST MODE</b> · the SDK's in-memory bridge with a market simulator. No real money; data resets on restart.</div>` : ''}
 <header class="top"><a class="brand" href="${o.admin ? '/admin' : '/'}"><span class="logo">${esc(o.brand.slice(0, 1).toUpperCase())}</span><b>${esc(o.brand)}</b>${o.admin ? '<small>ADMIN</small>' : ''}</a>
 <nav class="main">${nav}</nav>${search}${acct}</header>
 <main${o.narrow ? ' class="narrow"' : ''}>${o.msg ? `<div class="msg ok" role="status">${esc(o.msg)}</div>` : ''}${o.err ? `<div class="msg err" role="alert">${esc(o.err)}</div>` : ''}${body}</main>
-<footer class="bottom"><b>${esc(o.brand)}</b><span>A partner demo on Predyx: every number on this site comes from the partner SDK.</span><span class="links"><a href="/markets">Markets</a>${o.admin ? '' : '<a href="/admin">Admin</a>'}</span></footer>
+<footer class="bottom"><b>${esc(o.brand)}</b><span>A partner demo on Predyx: every number on this site comes from the partner SDK.</span><span class="links"><a href="/markets">Markets</a>${o.admin ? '' : '<a href="/watchlist">Watchlist</a><a href="/admin">Admin</a>'}</span></footer>
+${o.admin ? '' : '<predyx-notifications market-href="/markets/{id}"></predyx-notifications>'}
 </body></html>`;
 }
 

@@ -1,7 +1,9 @@
 // Browser side of the demo: configures the partner UI kit, whose components make up every user
-// page. The kit talks only to this site's /predyx/* (the SDK handler, which holds the API key);
-// live prices come from Predyx's public stream when a publishable key is set, otherwise the kit
-// polls prices from /predyx/*. Served at /assets/site.js.
+// page. The kit talks only to this site's /predyx/* (the SDK handler, which holds the API key).
+// Live: prices, trades and order book signals from Predyx's public price stream (in test mode a
+// stand-in on this server); the user's own balance moves, fills and payouts and market status
+// changes from /predyx/events, which this site relays from the SDK's partner event stream.
+// Served at /assets/site.js.
 import { configure } from '/assets/predyx-ui-kit.js';
 
 const data = document.body.dataset;
@@ -15,12 +17,10 @@ if (data.streamKey) {
   }
 }
 
+// <predyx-config> in the page sets base URL, locale, price format, theme and the event channel;
+// here what markup cannot carry: the socket.io client for the live price stream, and wording.
 configure({
-  baseUrl: '/predyx',
-  locale: 'en',
-  priceFormat: 'cents',
-  theme: 'dark',
-  stream: { publishableKey: data.streamKey || undefined, url: data.streamUrl || undefined, io, pollMs: 4000 },
+  stream: { publishableKey: data.streamKey || undefined, url: data.streamUrl || (data.streamKey ? location.origin : undefined), io, pollMs: 4000 },
   strings: {
     en: {
       'trade.limitPrice': 'Limit price (¢)',

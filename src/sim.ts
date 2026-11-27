@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createTestBridge } from '@predyx/partner-sdk';
 
 /**
@@ -85,6 +85,10 @@ export interface MarketSimOptions {
   treasurySats?: bigint;
   /** Simulated other traders per tick (0..1 chance per market). Default 0 (off). */
   activity?: number;
+  /** Public stream events (what Predyx sends on its price stream): price, trade, book. */
+  emit?: (event: 'price' | 'trade' | 'book', payload: Json) => void;
+  /** Every new partner event, as the partner event stream would deliver it. */
+  onEvent?: (event: { eventId: string; cursor: string; type: string; occurredAt: string; data: Json }) => void;
 }
 
 /** A winning share pays 1 sat (as in the UI kit, design §20). */
@@ -106,13 +110,22 @@ export function createMarketSim(o: MarketSimOptions = {}) {
   const ledger = new Map<string, LedgerRow[]>();
   const deposits = new Map<string, Json>();
   let bookSeq = 1;
+  const bookChanged = (marketId: string, outcomeId: string) => {
+    bookSeq++;
+    o.emit?.('book', { marketId, outcomeId, sequence: bookSeq });
+  };
 
   // ------------------------------------------------------------------ event feed (merged)
 
   const log: Array<{ eventId: string; cursor: string; type: string; occurredAt: string; data: Json }> = [];
   let innerSeen = 0;
-  const push = (type: string, data: Json, occurredAt = now()) =>
-    log.push({ eventId: `evt_${randomUUID().replace(/-/g, '').slice(0, 24)}`, cursor: String(log.length + 1), type, occurredAt, data });
+  const push = (type: string, data: Json, occurredAt = now()) => {
+    const e = { eventId: `evt_${randomUUID().replace(/-/g, '').slice(0, 24)}`, cursor: String(log.length + 1), type, occurredAt, data };
+    log.push(e);
+    o.onEvent?.(e);
+  };
+  /** A public, stable pseudonym for a trader (the public stream never shows user ids). */
+  const pseudonym = (id: string) => `pu_${createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
   /** Copies new test bridge events into the feed; `hide` drops them (internal balance moves). */
   const syncInner = (hide: boolean) => {
     const all = bridge.events();
@@ -257,13 +270,16 @@ export function createMarketSim(o: MarketSimOptions = {}) {
     }
     s.updatedAt = now();
     snapshot(s);
+    o.emit?.('price', pricesView(s));
   };
 
   const trade = (s: MarketState, outcomeId: string, side: Side, shares: number, price: number, sats: bigint, trader: string) => {
     s.volume += sats;
     s.traders.add(trader);
-    s.trades.unshift({ tradeId: randomUUID(), side, outcomeId, shares: round(shares), price: round(price, 3), amountSats: sats.toString(), at: now() });
+    const t = { marketId: s.raw.marketId, tradeId: randomUUID(), side, outcomeId, shares: round(shares), price: round(price, 3), amountSats: sats.toString(), trader: pseudonym(trader), at: now() };
+    s.trades.unshift(t);
     if (s.trades.length > 100) s.trades.length = 100;
+    o.emit?.('trade', t);
     nudge(s, outcomeId, (side === 'buy' ? 1 : -1) * Math.min(0.04, Number(sats) / s.liquidity));
   };
 
@@ -384,7 +400,7 @@ export function createMarketSim(o: MarketSimOptions = {}) {
     h.lastTradeAt = now();
     x.averagePrice = at;
     x.status = 'filled';
-    bookSeq++;
+    bookChanged(x.marketId, x.outcomeId);
   };
 
   const marketable = (x: SimOrder, p: number) => x.price !== null && (x.side === 'buy' ? p <= x.price + 1e-9 : p >= x.price - 1e-9);
@@ -453,7 +469,7 @@ export function createMarketSim(o: MarketSimOptions = {}) {
         x.status = 'cancelled';
       }
     }
-    bookSeq++;
+    bookChanged(x.marketId, x.outcomeId);
     return { status: 202, body: { accepted: true, order: orderView(x) } };
   };
 
@@ -463,7 +479,7 @@ export function createMarketSim(o: MarketSimOptions = {}) {
     if (!isOpenOrder(x)) return err(409, 'ORDER_NOT_OPEN', 'This order is no longer open');
     const refunded = await refund(x);
     x.status = 'cancelled';
-    bookSeq++;
+    bookChanged(x.marketId, x.outcomeId);
     return { status: 200, body: { orderId, cancelled: true, refundSats: refunded > 0n ? refunded.toString() : null } };
   };
 
@@ -526,6 +542,7 @@ export function createMarketSim(o: MarketSimOptions = {}) {
     }
     s.updatedAt = now();
     snapshot(s);
+    o.emit?.('price', pricesView(s));
   };
 
   // ------------------------------------------------------------------ simulated other traders
@@ -826,6 +843,12 @@ export function createMarketSim(o: MarketSimOptions = {}) {
       if (timer) clearInterval(timer);
       timer = null;
     },
+    /** Current prices of a market (the stream stand-in answers a subscribe with them). */
+    pricesFor(marketId: string): Json | null {
+      const s = markets.get(marketId);
+      return s ? pricesView(s) : null;
+    },
+    hasMarket: (marketId: string) => markets.has(marketId),
     /** Test helpers of the SDK's test bridge. */
     freezeUser: bridge.freezeUser,
   };

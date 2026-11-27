@@ -15,10 +15,17 @@ export class EventSync {
   private stream: EventStream | null = null;
   private polling = false;
   lastError: string | null = null;
+  private readonly listeners = new Set<(e: PartnerEvent) => void>();
 
   constructor(client: PredyxClient, store: DemoStore) {
     this.client = client;
     this.store = store;
+  }
+
+  /** Called once for every newly handled event (e.g. to pass it on to the browser). */
+  onEvent(fn: (e: PartnerEvent) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
   }
 
   /** Reads every event after the stored cursor. Returns how many were new. */
@@ -84,6 +91,8 @@ export class EventSync {
   }
 
   private record(e: PartnerEvent, via: HandledEvent['via']): boolean {
-    return this.store.handle({ eventId: e.eventId, cursor: e.cursor, type: e.type, occurredAt: e.occurredAt, via, data: e.data });
+    const isNew = this.store.handle({ eventId: e.eventId, cursor: e.cursor, type: e.type, occurredAt: e.occurredAt, via, data: e.data });
+    if (isNew) for (const fn of this.listeners) fn(e);
+    return isNew;
   }
 }

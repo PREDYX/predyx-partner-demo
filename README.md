@@ -7,10 +7,10 @@ A small but complete prediction-market site built only on `@predyx/partner-sdk` 
 | Page | Made of | SDK calls (through the handler unless noted) |
 | --- | --- | --- |
 | Log in | The site's own form; Predyx gets only the id you choose for the user | `users.create` (server) |
-| Header | `<predyx-balance>` (cash, or a sign-in button) | `users.get` |
-| Home | `<predyx-markets card="featured">`, `<predyx-portfolio-summary>`, `<predyx-markets layout="strip" card="quick">`, `<predyx-markets card="spark">`, `<predyx-categories>`; prices in ¢ per share, kept live | `markets.list`, `markets.get`, `markets.prices`, `markets.chart`, `users.get`, `users.positions` |
-| Markets | `<predyx-markets>` with search, sort, status and category filters | `markets.list`, `markets.prices` |
-| Market | `<predyx-market>` (chart, order book, recent trades, trade panel: market, limit, stop orders), `<predyx-orders>` (your orders, cancel) | `markets.*`, `trades.create`, `orders.create`, `orders.cancel`, `users.orders` |
+| Every page | `<predyx-config>` (kit settings in markup), `<predyx-balance>` in the header (cash with a change chip, or a sign-in button), `<predyx-notifications>` (live toasts) | `users.get`, `users.positions` |
+| Home | Like the Predyx client's home: `<predyx-markets layout="carousel" card="featured">` next to `<predyx-portfolio-summary>`, `<predyx-categories layout="chips">`, quick picks (`layout="strip" card="quick"`), trending markets 20 at a time with infinite scroll (`card="spark"`), category tiles; Yes / No open the trade panel in place (`quick-trade`) | `markets.list`, `markets.get`, `markets.prices`, `markets.chart`, `trades.create`, `orders.create` |
+| Markets, Watchlist | `<predyx-markets>`: search, sorts (trending, new, ending soon, high stakes), status, category, ends within, type, min volume, watchlist; grid or table; infinite scroll | `markets.list`, `markets.prices` |
+| Market | `<predyx-market>` (status, countdown, pricing, live chart with period change, order book ladder with spread and depth (a level prefills a limit order), trades tape, fees; trade panel: market / limit / stop, quick amounts, fee, payout and return preview, receipt), `<predyx-orders>`, "more in this category" | `markets.*`, `trades.create`, `orders.create`, `orders.cancel`, `users.orders`, `markets.trades` (route this site adds) |
 | Portfolio | `<predyx-portfolio>` (balance, positions with P&L, open orders), `<predyx-transactions>` | `users.get`, `users.positions`, `users.orders`, `users.transactions` (a route this site adds: `/predyx/me/transactions`) |
 | Admin → Treasury | Treasury, deposits (Lightning invoice), withdrawals (read only), reconciliation, fees | `balance`, `deposits.create`, `deposits.get`, `withdrawals.list`, `reconciliation`, `fees.get`, `fees.platform` |
 | Admin → Users | Give balance to a user and take it back; create users in bulk | `users.list`, `users.allocate`, `users.takeBack`, `users.createMany` |
@@ -35,11 +35,17 @@ Log in as anyone, open Admin (footer) → Users → give yourself some sats, the
 
 `PREDYX_MODE=test` runs on the SDK's in-memory test bridge (`createTestBridge`), wrapped by `src/sim.ts`, a market simulator for what the test bridge does not do: prices that move with trades, the chart history, limit and stop orders, the order book, pause / resume / update / resolve / void with payouts, transactions, deposits that never settle, reconciliation. `DEMO_SIM_ACTIVITY` adds simulated other traders (default 0.2, `0` turns them off). It is a demo stand-in, not how Predyx prices markets. The e2e suite in test mode runs on the plain SDK test bridge.
 
+### Live updates
+
+- **Prices, trades, order book changes:** Predyx's public price stream (socket.io, publishable key), straight to the browser through the UI kit. In test mode `src/streams.ts` runs a stand-in on this server, fed by the simulator.
+- **The user's own balance moves, fills and payouts; market resolved / voided:** the SDK's partner event stream (`openEventStream`, with the feed and webhooks as backup) on the server, relayed to each browser at `/predyx/events` (server-sent events: only that user's events plus market events). In test mode the event stream is also a stand-in on this server, so the real SDK client code runs. Pause / resume / edit in Admin are sent the same way by the site itself (the partner event stream has no event for them).
+- What changes live on the pages: prices and bars on every card, chart, order book, trades tape, market status and trade panel state, header balance (with a change chip), portfolio summary, positions and orders, transactions, toasts.
+
 ### The UI kit
 
-Every user page is built from the partner UI kit's web components (see the kit's component book, `docs/book/index.html` in the kit repo). The browser loads `vendor/predyx-ui-kit.bundle.js` (served at `/assets/predyx-ui-kit.js`); after changing the kit, build it there (`npm run build`) and copy it in with `npm run ui-kit:sync` (or `npm run ui-kit:sync -- <path to the kit>`). The kit talks only to this site's `/predyx/*` (the SDK handler: the API key stays on the server, the session decides the user). Prices are polled every few seconds; with `PREDYX_PUBLISHABLE_KEY` set they come live from Predyx's public stream. The theme is plain CSS custom properties in `src/pages.ts` (`--predyx-*`).
+Every user page is built from the partner UI kit's web components (see the kit's component book, `docs/book/index.html` in the kit repo). The browser loads `vendor/predyx-ui-kit.bundle.js` (served at `/assets/predyx-ui-kit.js`); after changing the kit, build it there (`npm run build`) and copy it in with `npm run ui-kit:sync` (or `npm run ui-kit:sync -- <path to the kit>`). The kit talks only to this site's `/predyx/*` (the SDK handler: the API key stays on the server, the session decides the user). Live mode: set `PREDYX_PUBLISHABLE_KEY` for the public price stream (otherwise the kit polls every few seconds) and `DEMO_LIVE_EVENTS=true` for the partner event stream. The theme is plain CSS custom properties in `src/pages.ts` (`--predyx-*`).
 
-Screenshots: [home](docs/screenshots/home.jpg), [markets](docs/screenshots/markets.jpg), [market](docs/screenshots/market.jpg), [portfolio](docs/screenshots/portfolio.jpg), [admin treasury](docs/screenshots/admin-treasury.jpg), [admin markets](docs/screenshots/admin-markets.jpg).
+Screenshots: [home](docs/screenshots/home.jpg), [quick trade](docs/screenshots/quick-trade.jpg), [markets](docs/screenshots/markets.jpg), [market](docs/screenshots/market.jpg), [portfolio](docs/screenshots/portfolio.jpg), [admin treasury](docs/screenshots/admin-treasury.jpg), [admin markets](docs/screenshots/admin-markets.jpg).
 
 ## Against a real bridge
 

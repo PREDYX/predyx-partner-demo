@@ -32,33 +32,49 @@ const fmtShares = (n: number | null) => (n === null || Number.isNaN(n) ? '–' :
 // ------------------------------------------------------------------ user pages (UI kit)
 
 const MARKET_HREF = '/markets/{id}';
+/** Every market list and card opens the trade panel in place on Yes / No (like the Predyx client). */
+const LIST = `href="${MARKET_HREF}" quick-trade`;
 
-/** Home: featured market and portfolio, quick picks, trending markets, categories. */
+/**
+ * Home, in the order of the Predyx client's home page: featured markets (a carousel) next to the
+ * portfolio, the category strip, one-tap picks ending soonest, then the trending markets 20 at a
+ * time with infinite scroll; the categories again as tiles at the end.
+ */
 export function home(): string {
   return `<section class="hero">
-  <predyx-markets card="featured" max="1" no-header no-search no-filters href="${MARKET_HREF}"></predyx-markets>
+  <predyx-markets layout="carousel" card="featured" sort="volume" max="5" no-header no-search no-filters ${LIST}></predyx-markets>
   <predyx-portfolio-summary href="/portfolio" market-href="${MARKET_HREF}" sign-in-href="/login"></predyx-portfolio-summary>
 </section>
-<predyx-markets heading="Quick predict" layout="strip" card="quick" type="binary" sort="ending" max="10" no-search no-filters more-href="/markets" href="${MARKET_HREF}"></predyx-markets>
-<predyx-markets heading="Trending" card="spark" sort="volume" max="6" no-search no-filters more-href="/markets" href="${MARKET_HREF}"></predyx-markets>
+<predyx-categories layout="chips" no-header href="/markets?category={category}" all-href="/markets"></predyx-categories>
+<predyx-markets heading="Quick predict" layout="strip" card="quick" type="binary" sort="ending" max="10" no-search no-filters more-href="/markets?sort=ending" ${LIST}></predyx-markets>
+<predyx-markets heading="Trending" card="spark" sort="trending" limit="20" infinite no-search no-filters more-href="/markets" ${LIST}></predyx-markets>
 <predyx-categories href="/markets?category={category}"></predyx-categories>`;
 }
 
-/** All markets with the kit's search, sort, status and category filters. */
-export function markets(d: { category: string; query: string; status: 'open' | 'resolved' }): string {
-  const attrs = [d.category ? ` category="${esc(d.category)}"` : '', d.query ? ` q="${esc(d.query)}"` : '', d.status !== 'open' ? ` status="${d.status}"` : ''].join('');
-  return `<predyx-markets heading="${d.category ? esc(label(d.category)) : 'Markets'}"${attrs} href="${MARKET_HREF}"></predyx-markets>`;
+/** All markets: search, sorts, status, category, end date, type, volume and watchlist filters; grid or table; infinite scroll. */
+export function markets(d: { category: string; query: string; status: 'open' | 'resolved'; sort: string; watchlist?: boolean }): string {
+  const attrs = [
+    d.category ? ` category="${esc(d.category)}"` : '',
+    d.query ? ` q="${esc(d.query)}"` : '',
+    d.status !== 'open' ? ` status="${d.status}"` : '',
+    ['trending', 'newest', 'ending', 'volume'].includes(d.sort) ? ` sort="${d.sort}"` : '',
+    d.watchlist ? ' watchlist' : '',
+  ].join('');
+  const heading = d.watchlist ? 'Watchlist' : d.category ? esc(label(d.category)) : 'Markets';
+  return `<predyx-markets heading="${heading}"${attrs} limit="30" infinite ${LIST}></predyx-markets>`;
 }
 
-/** One market: chart, order book, trade panel; the user's orders in it. */
+/** One market: header, chart, order book, recent trades, trade panel; the user's orders; more in its category. */
 export function market(d: { m: Market; outcomeId: string | null }): string {
   const m = d.m;
-  return `<div class="crumbs"><a href="/markets">Markets</a>${m.categories?.[0] ? `<span>/</span><a href="/markets?category=${encodeURIComponent(m.categories[0])}">${esc(label(m.categories[0]))}</a>` : ''}</div>
+  const cat = m.categories?.[0];
+  return `<div class="crumbs"><a href="/markets">Markets</a>${cat ? `<span>/</span><a href="/markets?category=${encodeURIComponent(cat)}">${esc(label(cat))}</a>` : ''}</div>
 <predyx-market market-id="${esc(m.marketId)}"${d.outcomeId ? ` outcome-id="${esc(d.outcomeId)}"` : ''}></predyx-market>
-<predyx-orders class="card pad2" market-id="${esc(m.marketId)}"></predyx-orders>`;
+<predyx-orders class="card pad2" market-id="${esc(m.marketId)}"></predyx-orders>
+<predyx-markets heading="${cat ? `More in ${esc(label(cat))}` : 'More markets'}"${cat ? ` category="${esc(cat)}"` : ''} exclude="${esc(m.marketId)}" card="spark" max="3" hide-empty no-search no-filters more-href="/markets${cat ? `?category=${encodeURIComponent(cat)}` : ''}" ${LIST}></predyx-markets>`;
 }
 
-/** Balance, positions with P&L, open orders; transactions. */
+/** Balance, positions (open / settled / all) with P&L, open orders; transactions. */
 export function portfolio(): string {
   return `<predyx-portfolio market-href="${MARKET_HREF}"></predyx-portfolio>
 <predyx-transactions market-href="${MARKET_HREF}"></predyx-transactions>`;

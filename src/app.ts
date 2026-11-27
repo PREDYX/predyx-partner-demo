@@ -1,8 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
-import { PredyxApiError, PredyxNetworkError, type Market, type Middleware } from '@predyx/partner-sdk';
+import { PredyxApiError, PredyxNetworkError, type Market, type Middleware, type PartnerEvent } from '@predyx/partner-sdk';
 import type { DemoConfig } from './config.ts';
 import { EventSync } from './events.ts';
 import { HttpError, json, readBody, readForm, redirect, send } from './http.ts';
@@ -28,6 +29,9 @@ export class DemoApp {
   private readonly sessions: Sessions;
   private readonly uiKit: Middleware<Req>;
   private readonly assets: Map<string, { body: Buffer | string; type: string }>;
+  /** Browsers listening on /predyx/events (server-sent events), with the user they are for. */
+  private readonly listeners = new Set<{ user: string | null; res: ServerResponse }>();
+  private heartbeat: NodeJS.Timeout | null = null;
 
   constructor(cfg: DemoConfig, predyx: Predyx, store: DemoStore) {
     this.cfg = cfg;
@@ -35,6 +39,8 @@ export class DemoApp {
     this.store = store;
     this.sessions = new Sessions(cfg.sessionSecret, cfg.publicUrl.startsWith('https://'));
     this.events = new EventSync(predyx.client, store);
+    // Whatever way an event arrives (feed, webhook, live stream), pass it on to the browsers it concerns.
+    this.events.onEvent((e) => this.relay(e));
     // UI kit backend: the browser components talk to /predyx/*, this middleware signs the calls
     // and only ever acts for the logged-in user. The API key never reaches the browser.
     this.uiKit = predyx.client.handler<Req>({ getUserId: (req) => req.demoUser ?? null, stripPrefix: '/predyx' });
@@ -63,8 +69,12 @@ export class DemoApp {
 
     if (path === '/health') return json(res, 200, { ok: true, mode: this.cfg.mode, events: { cursor: this.store.eventCursor, lastError: this.events.lastError } });
     if (path === '/webhooks/predyx' && method === 'POST') return this.webhook(req, res);
-    // One route the SDK handler does not have yet, for <predyx-transactions>.
+    // Routes the SDK handler does not have yet, for the UI kit: the user's transactions, a
+    // market's recent trades, and live account / market events.
     if (path === '/predyx/me/transactions' && method === 'GET') return this.transactions(res, user, url);
+    const tr = /^\/predyx\/markets\/([0-9a-f-]{36})\/trades$/i.exec(path);
+    if (tr && method === 'GET') return this.marketTrades(res, tr[1]!, url);
+    if (path === '/predyx/events' && method === 'GET') return this.eventsStream(req, res, user);
     if (path.startsWith('/predyx/')) return this.uiKit(req, res, () => json(res, 404, { error: 'not_found' }));
     if (path.startsWith('/assets/') && method === 'GET') return this.asset(res, path);
 
@@ -76,8 +86,10 @@ export class DemoApp {
     if (path === '/markets' && method === 'GET') {
       const status = url.searchParams.get('status') === 'resolved' ? 'resolved' : 'open';
       const query = (url.searchParams.get('q') ?? '').trim();
-      return this.userPage(res, user, { title: 'Markets', active: 'markets', query, ...q }, v.markets({ category: url.searchParams.get('category') ?? '', query, status }));
+      return this.userPage(res, user, { title: 'Markets', active: 'markets', query, ...q }, v.markets({ category: url.searchParams.get('category') ?? '', query, status, sort: url.searchParams.get('sort') ?? '' }));
     }
+    // The visitor's watchlist (kept in the browser by the UI kit).
+    if (path === '/watchlist' && method === 'GET') return this.userPage(res, user, { title: 'Watchlist', active: 'watchlist', ...q }, v.markets({ category: '', query: '', status: 'open', sort: '', watchlist: true }));
     const mk = /^\/markets\/([^/]+)$/.exec(path);
     if (mk && method === 'GET') return this.marketPage(res, user, decodeURIComponent(mk[1]!), url.searchParams.get('outcome'), q);
 
@@ -131,6 +143,17 @@ export class DemoApp {
     const m = await this.client.markets.get(marketId);
     const outcome = m.outcomes.some((o) => o.outcomeId === outcomeId || o.noOutcomeId === outcomeId) ? outcomeId : null;
     return this.userPage(res, user, { title: m.title, active: 'markets', ...q }, v.market({ m, outcomeId: outcome }));
+  }
+
+  /** GET /predyx/markets/:id/trades for the UI kit: a market's recent public trades. */
+  private async marketTrades(res: ServerResponse, marketId: string, url: URL): Promise<void> {
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 30));
+    try {
+      json(res, 200, await this.client.markets.trades(marketId, { limit }));
+    } catch (err) {
+      if (err instanceof PredyxApiError) return json(res, err.status, { error: err.code ?? 'error', message: null });
+      json(res, 502, { error: 'upstream_unavailable' });
+    }
   }
 
   /** GET /predyx/me/transactions for the UI kit, for the logged-in user only. */
@@ -203,6 +226,7 @@ export class DemoApp {
         endTime: new Date(Date.now() + days * 86_400_000).toISOString(),
         ...(f.liquiditySats ? { liquiditySats: wholeSats(f.liquiditySats) } : {}),
       });
+      this.broadcast({ type: 'market.updated', data: { marketId: m.marketId, change: 'created' } });
       return redirect(res, `/admin/markets?msg=${encodeURIComponent(`Created: ${m.title}`)}`);
     }
     const edit = /^\/admin\/markets\/([^/]+)$/.exec(path);
@@ -221,6 +245,7 @@ export class DemoApp {
           ...(f.category ? { categories: [f.category.toLowerCase()] } : {}),
           ...(days ? { endTime: new Date(Date.now() + days * 86_400_000).toISOString() } : {}),
         });
+        this.broadcast({ type: 'market.updated', data: { marketId, change: 'updated' } });
         return redirect(res, `/admin/markets/${encodeURIComponent(marketId)}?msg=Saved`);
       }
     }
@@ -232,6 +257,8 @@ export class DemoApp {
       if (action === 'resume') await this.client.markets.resume(marketId);
       if (action === 'void') await this.client.markets.void(marketId);
       if (action === 'resolve') await this.client.markets.resolve(marketId, (await readForm(req)).winningOutcomeId ?? '');
+      // Resolve and void also come back as partner events; pause and resume have none, so the site says so itself.
+      if (action === 'pause' || action === 'resume') this.broadcast({ type: 'market.updated', data: { marketId, change: action === 'pause' ? 'paused' : 'resumed' } });
       return redirect(res, `/admin/markets?msg=${encodeURIComponent(`${action}: done`)}`);
     }
     if (path === '/admin/events' && method === 'GET') {
@@ -266,6 +293,49 @@ export class DemoApp {
       if (!this.store.user(row.externalUserId)) this.store.addUser({ externalUserId: row.externalUserId, displayName: row.displayName ?? row.externalUserId, createdAt: row.createdAt });
     }
     return { created: r.created, failed };
+  }
+
+  // ------------------------------------------------------------------ live updates for the browser
+
+  /**
+   * GET /predyx/events: server-sent events for the UI kit (`configure({ events: true })`). Each
+   * browser gets its own user's events (balance moves, fills, payouts) and every market's lifecycle
+   * events (resolved, voided, updated), never other users' events. The source is the SDK's event
+   * stream / feed / webhooks (src/events.ts).
+   */
+  private eventsStream(req: Req, res: ServerResponse, user: string | null | undefined): void {
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.write(': connected\n\n');
+    const entry = { user: user ?? null, res };
+    this.listeners.add(entry);
+    req.on('close', () => this.listeners.delete(entry));
+    if (!this.heartbeat) {
+      this.heartbeat = setInterval(() => {
+        for (const l of this.listeners) l.res.write(': keep-alive\n\n');
+      }, 25_000);
+      this.heartbeat.unref();
+    }
+  }
+
+  private relay(e: PartnerEvent): void {
+    const data = (e.data ?? {}) as { externalUserId?: unknown };
+    const owner = typeof data.externalUserId === 'string' ? data.externalUserId : null;
+    if (!owner && !e.type.startsWith('market.')) return;
+    const msg = `event: predyx\ndata: ${JSON.stringify({ type: e.type, occurredAt: e.occurredAt, data: e.data })}\n\n`;
+    for (const l of this.listeners) if (owner ? l.user === owner : true) l.res.write(msg);
+  }
+
+  /** A change the site made itself (admin actions with no partner event of their own). */
+  private broadcast(e: { type: string; data: Record<string, unknown> }): void {
+    const msg = `event: predyx\ndata: ${JSON.stringify({ ...e, occurredAt: new Date().toISOString() })}\n\n`;
+    for (const l of this.listeners) l.res.write(msg);
+  }
+
+  /** Ends every open event stream (shutdown). */
+  closeStreams(): void {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    for (const l of this.listeners) l.res.end();
+    this.listeners.clear();
   }
 
   // ------------------------------------------------------------------ webhooks
@@ -338,7 +408,8 @@ export class DemoApp {
 
   /** Fonts from Google Fonts; the live price stream (if a publishable key is set) on its own origin. */
   private headers(): Record<string, string> {
-    const stream = this.cfg.publishableKey ? ` ${new URL(this.cfg.streamUrl).origin} ${new URL(this.cfg.streamUrl).origin.replace(/^http/, 'ws')}` : '';
+    // The price stream on its own origin (live); in test mode it is this server ('self' covers it).
+    const stream = this.cfg.publishableKey && this.cfg.streamUrl ? ` ${new URL(this.cfg.streamUrl).origin} ${new URL(this.cfg.streamUrl).origin.replace(/^http/, 'ws')}` : '';
     return {
       'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'${stream}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
     };
@@ -348,7 +419,7 @@ export class DemoApp {
     const data: Record<string, string> = {};
     if (this.cfg.publishableKey) {
       data['stream-key'] = this.cfg.publishableKey;
-      data['stream-url'] = this.cfg.streamUrl;
+      if (this.cfg.streamUrl) data['stream-url'] = this.cfg.streamUrl;
     }
     return layout({ ...o, mode: this.cfg.mode, brand: this.cfg.brandName, data }, body);
   }
@@ -383,10 +454,12 @@ function loadAssets(cfg: DemoConfig): Map<string, { body: Buffer | string; type:
     console.error(`partner-demo: UI kit bundle not found at ${cfg.uiKitBundle} (npm run ui-kit:sync); market page and portfolio will not load their components`);
   }
   try {
-    const require = createRequire(import.meta.url);
-    out.set('/assets/socket.io.js', { body: readFileSync(require.resolve('socket.io-client/dist/socket.io.esm.min.js')), type: js });
-  } catch {
-    // Without socket.io-client the UI kit polls prices.
+    // The package's "exports" hide dist/, so find its folder from the main entry.
+    const main = createRequire(import.meta.url).resolve('socket.io-client');
+    const root = main.slice(0, main.lastIndexOf('socket.io-client') + 'socket.io-client'.length);
+    out.set('/assets/socket.io.js', { body: readFileSync(join(root, 'dist', 'socket.io.esm.min.js')), type: js });
+  } catch (err) {
+    console.error(`partner-demo: socket.io-client browser build not found (${(err as Error).message}); the UI kit polls prices`);
   }
   return out;
 }

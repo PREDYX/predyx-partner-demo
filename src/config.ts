@@ -42,6 +42,8 @@ export interface DemoConfig {
 export class ConfigError extends Error {}
 
 const TEST_KEY_ID = 'pk_000000000000000000000001';
+/** Test mode: the key the local price stream stand-in accepts (publishable keys are not secret). */
+export const TEST_PUBLISHABLE_KEY = 'pub_000000000000000000000001';
 
 export async function loadConfig(env: NodeJS.ProcessEnv = process.env, opts: { envFile?: string | null } = {}): Promise<DemoConfig> {
   const envFile = opts.envFile === undefined ? '.env' : opts.envFile;
@@ -90,17 +92,19 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env, opts: { e
     adminPassword: get('DEMO_ADMIN_PASSWORD', deployEnv === 'local' ? 'admin' : undefined),
     dataDir: get('DEMO_DATA_DIR', './data'),
     eventPollMs: Number(get('DEMO_EVENT_POLL_MS', '5000')),
-    liveEvents: get('DEMO_LIVE_EVENTS', 'false') === 'true',
+    // Test mode runs a local stand-in of the event stream (src/streams.ts), so it is on there.
+    liveEvents: get('DEMO_LIVE_EVENTS', mode === 'test' ? 'true' : 'false') === 'true',
     deployEnv,
     brandName: get('DEMO_BRAND_NAME', 'Pulse'),
     uiKitBundle: get('DEMO_UI_KIT_BUNDLE', fileURLToPath(new URL('../vendor/predyx-ui-kit.bundle.js', import.meta.url))),
     simActivity: Math.min(1, Math.max(0, Number(get('DEMO_SIM_ACTIVITY', '0.2')) || 0)),
     seedMarkets: get('DEMO_SEED_MARKETS', mode === 'test' ? 'true' : 'false') === 'true',
-    publishableKey: get('PREDYX_PUBLISHABLE_KEY', ''),
-    streamUrl: get('PREDYX_STREAM_URL', 'https://stream.predyx.com').replace(/\/$/, ''),
+    publishableKey: get('PREDYX_PUBLISHABLE_KEY', mode === 'test' ? TEST_PUBLISHABLE_KEY : ''),
+    // Test mode: empty = the stand-in on this very server (the browser uses the page's origin).
+    streamUrl: get('PREDYX_STREAM_URL', mode === 'test' ? '' : 'https://stream.predyx.com').replace(/\/$/, ''),
   };
   if (cfg.publishableKey && !/^pub_[0-9a-f]{24}$/.test(cfg.publishableKey)) throw new ConfigError('PREDYX_PUBLISHABLE_KEY must look like pub_ followed by 24 hex characters');
-  if (!/^https?:\/\//.test(cfg.streamUrl)) throw new ConfigError('PREDYX_STREAM_URL must start with https://');
+  if (cfg.streamUrl && !/^https?:\/\//.test(cfg.streamUrl)) throw new ConfigError('PREDYX_STREAM_URL must start with https://');
 
   if (missing.length) throw new ConfigError(`missing settings: ${missing.join(', ')} (see .env.example)`);
   if (!Number.isInteger(cfg.port) || cfg.port < 1 || cfg.port > 65535) throw new ConfigError('PORT must be a port number');
