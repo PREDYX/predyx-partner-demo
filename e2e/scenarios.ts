@@ -183,6 +183,8 @@ export const scenarios: Scenario[] = [
       await c.client.markets.resolve(m.marketId, yes);
       await waitFor('the winner payout', async () => big((await c.client.users.get(id)).availableSats) > beforeResolve, 120_000, 2_000);
       eq((await c.client.markets.get(m.marketId)).winningOutcomeId, yes, 'winning outcome');
+      // A buy on the resolved market is refused, not accepted and dropped.
+      await rejects(() => c.client.trades.create({ externalUserId: id, marketId: m.marketId, outcomeId: yes, side: 'buy', amountSats: '100' }), 409, 'MARKET_RESOLVED');
     },
   },
   {
