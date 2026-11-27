@@ -89,6 +89,103 @@ test('site: login creates the Predyx user; admin gives balance; user trades; gua
   const tooBig = await post('/admin/allocate', { externalUserId: 'demo-alice', amountSats: '9999999', direction: 'allocate' }, admin);
   assert.equal(tooBig.status, 400);
   assert.match(await tooBig.text(), /PARTNER_LIMIT_MAX_ALLOCATE_SATS/);
-  for (const p of ['/app', '/app/portfolio', `/app/markets/${market.marketId}`]) assert.equal((await fetch(base + p, { headers: { cookie } })).status, 200, p);
-  for (const p of ['/admin', '/admin/users', '/admin/markets', '/admin/events']) assert.equal((await fetch(base + p, { headers: admin })).status, 200, p);
+  for (const p of ['/', '/markets', '/portfolio', `/markets/${market.marketId}`, `/markets/${market.marketId}/orders`]) assert.equal((await fetch(base + p, { headers: { cookie } })).status, 200, p);
+  for (const p of ['/admin', '/admin/users', '/admin/markets', `/admin/markets/${market.marketId}`, '/admin/events']) assert.equal((await fetch(base + p, { headers: admin })).status, 200, p);
+  // Old addresses still lead somewhere.
+  for (const [from, to] of [['/app', '/'], ['/app/portfolio', '/portfolio'], [`/app/markets/${market.marketId}`, `/markets/${market.marketId}`]]) {
+    const r = await fetch(base + from!, { headers: { cookie }, redirect: 'manual' });
+    assert.equal(r.headers.get('location'), to, from);
+  }
+});
+
+test('site: pages show SDK data; guests browse, the portfolio needs a login; no open redirect', async (t) => {
+  const cfg = await cfgFrom({});
+  const predyx = createPredyx(cfg);
+  const app = new DemoApp(cfg, predyx, new DemoStore(null));
+  const server = app.server().listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const empty = await (await fetch(base + '/')).text();
+  assert.match(empty, /No open markets yet/);
+  const m = await predyx.client.markets.create({ title: 'Will the bridge open in May?', categories: ['city'], outcomes: [{ title: 'Yes' }, { title: 'No' }], endTime: new Date(Date.now() + 86_400_000).toISOString(), initialProbabilities: [0.62, 0.38] });
+  const home = await fetch(base + '/');
+  assert.equal(home.status, 200);
+  assert.match(home.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+  const html = await home.text();
+  assert.match(html, /Will the bridge open in May\?/);
+  assert.match(html, /62¢/);
+  assert.match(html, /Log in/);
+  assert.match(await (await fetch(`${base}/markets?category=city`)).text(), /Will the bridge open in May\?/);
+  assert.doesNotMatch(await (await fetch(`${base}/markets?q=nothing-like-this`)).text(), /Will the bridge open/);
+  assert.match(await (await fetch(`${base}/markets/${m.marketId}`)).text(), new RegExp(`<predyx-market market-id="${m.marketId}"`));
+
+  const portfolio = await fetch(base + '/portfolio', { redirect: 'manual' });
+  assert.equal(portfolio.status, 303);
+  assert.equal(portfolio.headers.get('location'), '/login?next=%2Fportfolio');
+  const login = (next: string) => fetch(base + '/login', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name: 'bob', next }).toString() });
+  assert.equal((await login('/portfolio')).headers.get('location'), '/portfolio');
+  assert.equal((await login('//evil.example/x')).headers.get('location'), '/');
+  assert.equal((await login('https://evil.example')).headers.get('location'), '/');
+
+  // A valid session for a user Predyx no longer knows (test mode restarted): the user is made again.
+  const ghost = new Sessions(cfg.sessionSecret, false).cookie('demo-ghost').split(';')[0]!;
+  assert.equal((await fetch(base + '/', { headers: { cookie: ghost } })).status, 200);
+  assert.equal((await predyx.client.users.get('demo-ghost')).externalUserId, 'demo-ghost');
+
+  for (const a of ['/assets/site.js', '/assets/predyx-ui-kit.js']) {
+    const r = await fetch(base + a);
+    assert.equal(r.status, 200, a);
+    assert.match(r.headers.get('content-type') ?? '', /javascript/);
+  }
+});
+
+test('site: the UI kit handler trades for the logged-in user only; orders, resolve and payout', async (t) => {
+  const cfg = await cfgFrom({});
+  const predyx = createPredyx(cfg);
+  const app = new DemoApp(cfg, predyx, new DemoStore(null));
+  const server = app.server().listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const c = predyx.client;
+
+  const m = await c.markets.create({ title: 'Snow on Sunday?', outcomes: [{ title: 'Yes' }, { title: 'No' }], endTime: new Date(Date.now() + 86_400_000).toISOString() });
+  const yes = m.outcomes[0]!;
+  const no = m.outcomes[1]!;
+  const login = await fetch(base + '/login', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'name=carol' });
+  const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+  await c.users.allocate('demo-carol', { amountSats: 10_000 });
+
+  // Without a session the handler refuses; with one it acts for that user, whatever the body says.
+  assert.equal((await fetch(`${base}/predyx/me`)).status, 401);
+  const kit = (path: string, init: RequestInit = {}) => fetch(base + '/predyx' + path, { ...init, headers: { cookie, 'content-type': 'application/json', 'idempotency-key': `test-${Math.random().toString(36).slice(2)}`, ...(init.headers ?? {}) } });
+  assert.equal((await (await kit('/me')).json()).externalUserId, 'demo-carol');
+  const buy = await kit('/trades', { method: 'POST', body: JSON.stringify({ marketId: m.marketId, outcomeId: yes.outcomeId, side: 'buy', amountSats: '2000', externalUserId: 'someone-else' }) });
+  assert.equal(buy.status, 202);
+  assert.equal(String((await c.users.get('demo-carol')).availableSats), '8000');
+  const prices = (await (await kit(`/markets/${m.marketId}/prices`)).json()) as { outcomes: Array<{ outcomeId: string; price: number }> };
+  assert.ok(prices.outcomes.find((o) => o.outcomeId === yes.outcomeId)!.price > 0.5, 'a buy moves the price up');
+
+  // A resting limit order locks sats and can be cancelled.
+  const order = await kit('/orders', { method: 'POST', body: JSON.stringify({ marketId: m.marketId, outcomeId: no.outcomeId, side: 'buy', type: 'limit', shares: 1000, price: 0.2 }) });
+  assert.equal(order.status, 202);
+  const placed = (await order.json()) as { order: { orderId: string; status: string } };
+  assert.equal(placed.order.status, 'open');
+  assert.equal(String((await c.users.get('demo-carol')).lockedSats), '200');
+  assert.equal((await kit(`/orders/${placed.order.orderId}`, { method: 'DELETE' })).status, 200);
+  assert.equal(String((await c.users.get('demo-carol')).availableSats), '8000');
+
+  // Resolve: winning shares pay 1 sat each; the payout is in the event feed and the transactions.
+  const shares = ((await c.users.positions('demo-carol')) as { positions: Array<{ shares: number }> }).positions[0]!.shares;
+  await c.markets.resolve(m.marketId, yes.outcomeId);
+  assert.equal(String((await c.users.get('demo-carol')).availableSats), String(8000 + Math.floor(shares)));
+  const types: string[] = [];
+  for await (const e of c.events.iterate()) types.push(e.type);
+  assert.ok(types.includes('balance.allocated') && types.includes('trade.filled') && types.includes('payout.credited') && types.includes('market.resolved'), types.join(','));
+  assert.ok(!types.includes('balance.deallocated'), 'internal balance moves stay out of the feed');
+  const tx = (await c.users.transactions('demo-carol')) as { transactions: Array<{ type: string }> };
+  assert.deepEqual(tx.transactions.map((x) => x.type).slice(0, 2), ['payout', 'order.refund']);
+  assert.match(await (await fetch(base + '/portfolio', { headers: { cookie } })).text(), /Winnings paid/);
 });

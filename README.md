@@ -1,15 +1,19 @@
 # Predyx partner demo
 
-A small but complete partner site built only on `@predyx/partner-sdk`. Run it, click through it, then read `src/app.ts`: every Predyx call is one `client.` line.
+A small but complete prediction-market site built only on `@predyx/partner-sdk` and the partner UI kit. Run it, click through it, then read `src/app.ts`: every Predyx call is one `client.` line (`src/views.ts` only turns the answers into HTML). Nothing on the pages is hard-coded: markets, prices, balances and positions all come from the SDK.
+
+![Home](docs/screenshots/home.jpg)
 
 | Page | What it shows | SDK calls |
 | --- | --- | --- |
-| Log in | Your own login; Predyx gets only the id you choose for the user | `users.create` |
-| Markets, market | Open markets with prices; buy with sats, sell shares, limit and stop orders | `markets.list`, `markets.get`, `markets.prices`, `trades.create`, `orders.create`, `orders.cancel`, `users.orders` |
-| Portfolio | The user's balance, positions, transactions | `users.get`, `users.positions`, `users.transactions` |
-| Admin → Treasury | Your treasury, deposits (Lightning invoice), reconciliation | `balance`, `deposits.create`, `reconciliation` |
-| Admin → Users | Give balance to a user and take it back; create users in bulk | `users.list`, `users.allocate`, `users.takeBack` |
-| Admin → Markets | Create, pause, resume, resolve, void | `markets.create`, `markets.pause`, `markets.resume`, `markets.resolve`, `markets.void` |
+| Log in | Your own login (a nickname here); Predyx gets only the id you choose for the user | `users.create` |
+| Home | Featured market, your portfolio, quick Yes/No picks, trending markets, categories; prices in ¢ per share, kept live | `markets.list`, `markets.prices`, `markets.chart`, `users.get`, `users.positions` |
+| Markets | All open or resolved markets, by category or search | `markets.list`, `markets.prices` |
+| Market | UI kit `<predyx-market>`: chart, order book, trade panel (market, limit, stop orders); your orders with cancel | through the SDK handler at `/predyx/*`; `users.orders`, `orders.cancel` |
+| Portfolio | Totals, UI kit `<predyx-portfolio>` (positions with P&L, open orders), transactions | `users.get`, `users.positions`, `users.transactions` |
+| Admin → Treasury | Treasury, deposits (Lightning invoice), withdrawals (read only), reconciliation, fees | `balance`, `deposits.create`, `deposits.get`, `withdrawals.list`, `reconciliation`, `fees.get`, `fees.platform` |
+| Admin → Users | Give balance to a user and take it back; create users in bulk | `users.list`, `users.allocate`, `users.takeBack`, `users.createMany` |
+| Admin → Markets | Create, edit, pause, resume, resolve, void; settlement preview, recent trades | `markets.create`, `markets.update`, `markets.pause`, `markets.resume`, `markets.resolve`, `markets.void`, `markets.settlementPreview`, `markets.trades` |
 | Admin → Events | Events handled once whether they came by feed, webhook or live stream; webhook settings and deliveries | `events.iterate`, `verifyWebhook`, `openEventStream`, `webhook.*` |
 
 Withdrawals are not in the API: they are requested in the partner panel with a second factor.
@@ -24,7 +28,17 @@ cp .env.example .env        # PREDYX_MODE=test: the SDK's in-memory bridge
 npm start                   # http://127.0.0.1:3200, admin password "admin" locally
 ```
 
-Log in as anyone, open Admin (top right) → Markets → create one, Admin → Users → give yourself some sats, then trade.
+Log in as anyone, open Admin (footer) → Users → give yourself some sats, then trade. Test mode starts with a few example markets (made through `client.markets.create` at start; `DEMO_SEED_MARKETS=false` turns that off).
+
+### Test mode
+
+`PREDYX_MODE=test` runs on the SDK's in-memory test bridge (`createTestBridge`), wrapped by `src/sim.ts`, a market simulator for what the test bridge does not do: prices that move with trades, the chart history, limit and stop orders, the order book, pause / resume / update / resolve / void with payouts, transactions, deposits that never settle, reconciliation. `DEMO_SIM_ACTIVITY` adds simulated other traders (default 0.2, `0` turns them off). It is a demo stand-in, not how Predyx prices markets. The e2e suite in test mode runs on the plain SDK test bridge.
+
+### The UI kit
+
+The market page and the portfolio use the partner UI kit's web components. The browser loads `vendor/predyx-ui-kit.bundle.js` (served at `/assets/predyx-ui-kit.js`); after changing the kit, build it there (`npm run build`) and copy it in with `npm run ui-kit:sync` (or `npm run ui-kit:sync -- <path to the kit>`). The kit talks only to this site's `/predyx/*` (the SDK handler: the API key stays on the server, the session decides the user). Prices are polled every few seconds; with `PREDYX_PUBLISHABLE_KEY` set they come live from Predyx's public stream. The theme is plain CSS custom properties in `src/pages.ts` (`--predyx-*`).
+
+Screenshots: [home](docs/screenshots/home.jpg), [market](docs/screenshots/market.jpg), [portfolio](docs/screenshots/portfolio.jpg), [admin treasury](docs/screenshots/admin-treasury.jpg), [admin markets](docs/screenshots/admin-markets.jpg).
 
 ## Against a real bridge
 

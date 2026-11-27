@@ -16,7 +16,8 @@ if (cfg.deployEnv === 'prod' && !readOnly && process.env.E2E_ALLOW_PROD !== 'yes
   throw new Error('refusing to move money on prod: E2E_READ_ONLY=yes runs the read-only smoke test; E2E_ALLOW_PROD=yes is for the manual one');
 }
 
-const { client } = createPredyx(cfg);
+// The suite checks the SDK contract: in test mode it runs on the SDK's test bridge alone.
+const { client } = createPredyx(cfg, { plain: true });
 console.log(`partner-demo e2e: level=${level} ${cfg.mode === 'live' ? cfg.baseUrl : 'in-memory bridge'}\n`);
 const results = await runAll(readOnly ? scenarios.filter((s) => s.readOnly) : scenarios, { level, env: process.env, client, cfg }, process.argv.slice(2));
 console.log(report(results));

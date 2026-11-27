@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { loadInfisicalSecrets } from './infisical.ts';
 
 /**
@@ -25,6 +26,17 @@ export interface DemoConfig {
   eventPollMs: number;
   liveEvents: boolean;
   deployEnv: 'local' | 'test' | 'prod';
+  /** Name and initial shown in the site header. */
+  brandName: string;
+  /** The UI kit's all-in-one build, served at /assets/predyx-ui-kit.js. */
+  uiKitBundle: string;
+  /** Test mode: chance per market and tick that a simulated other trader trades (0 = off). */
+  simActivity: number;
+  /** Test mode: create a few example markets at start (through the SDK, like an admin would). */
+  seedMarkets: boolean;
+  /** Publishable key (`pub_…`) for the UI kit's live price stream; empty = the kit polls. */
+  publishableKey: string;
+  streamUrl: string;
 }
 
 export class ConfigError extends Error {}
@@ -80,7 +92,15 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env, opts: { e
     eventPollMs: Number(get('DEMO_EVENT_POLL_MS', '5000')),
     liveEvents: get('DEMO_LIVE_EVENTS', 'false') === 'true',
     deployEnv,
+    brandName: get('DEMO_BRAND_NAME', 'Pulse'),
+    uiKitBundle: get('DEMO_UI_KIT_BUNDLE', fileURLToPath(new URL('../vendor/predyx-ui-kit.bundle.js', import.meta.url))),
+    simActivity: Math.min(1, Math.max(0, Number(get('DEMO_SIM_ACTIVITY', '0.2')) || 0)),
+    seedMarkets: get('DEMO_SEED_MARKETS', mode === 'test' ? 'true' : 'false') === 'true',
+    publishableKey: get('PREDYX_PUBLISHABLE_KEY', ''),
+    streamUrl: get('PREDYX_STREAM_URL', 'https://stream.predyx.com').replace(/\/$/, ''),
   };
+  if (cfg.publishableKey && !/^pub_[0-9a-f]{24}$/.test(cfg.publishableKey)) throw new ConfigError('PREDYX_PUBLISHABLE_KEY must look like pub_ followed by 24 hex characters');
+  if (!/^https?:\/\//.test(cfg.streamUrl)) throw new ConfigError('PREDYX_STREAM_URL must start with https://');
 
   if (missing.length) throw new ConfigError(`missing settings: ${missing.join(', ')} (see .env.example)`);
   if (!Number.isInteger(cfg.port) || cfg.port < 1 || cfg.port > 65535) throw new ConfigError('PORT must be a port number');

@@ -114,7 +114,7 @@ jobs:
           name: Bundle (node_modules included; the SDK is not on a registry yet)
           command: |
             npm prune --omit=dev
-            tar czf demo.tar.gz src e2e load package.json package-lock.json ecosystem.config.cjs .env node_modules
+            tar czf demo.tar.gz src vendor e2e load package.json package-lock.json ecosystem.config.cjs .env node_modules
       - run:
           name: Copy to the server and restart
           command: |

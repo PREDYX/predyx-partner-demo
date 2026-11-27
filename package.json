@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "e2e": "node e2e/run.ts",
     "load": "node load/run.ts",
-    "keygen": "predyx keygen"
+    "keygen": "predyx keygen",
+    "ui-kit:sync": "node scripts/sync-ui-kit.mjs"
   },
   "dependencies": {
     "@predyx/partner-sdk": "file:../partner-sdk",

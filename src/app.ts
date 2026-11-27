@@ -1,19 +1,24 @@
 import { timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createRequire } from 'node:module';
 import { PredyxApiError, PredyxNetworkError, type Market, type Middleware } from '@predyx/partner-sdk';
 import type { DemoConfig } from './config.ts';
 import { EventSync } from './events.ts';
 import { HttpError, json, readBody, readForm, redirect, send } from './http.ts';
-import { esc, jsonBlock, layout, loginPage, sats, stat } from './pages.ts';
+import { layout, loginPage, type LayoutOpts } from './pages.ts';
 import type { Predyx } from './predyx.ts';
 import { Sessions } from './session.ts';
 import type { DemoStore } from './store.ts';
+import * as v from './views.ts';
 
 type Req = IncomingMessage & { demoUser?: string | null };
+type Flash = { msg: string | null; err: string | null };
+type Me = { externalUserId: string; displayName?: string | null; availableSats?: string; lockedSats?: string };
 
 /**
  * The demo partner site. Every Predyx call is one SDK method on `predyx.client`; search this
- * file for `client.` to see the whole integration.
+ * file for `client.` to see the whole integration. src/views.ts only turns the answers into HTML.
  */
 export class DemoApp {
   readonly events: EventSync;
@@ -22,6 +27,7 @@ export class DemoApp {
   private readonly store: DemoStore;
   private readonly sessions: Sessions;
   private readonly uiKit: Middleware<Req>;
+  private readonly assets: Map<string, { body: Buffer | string; type: string }>;
 
   constructor(cfg: DemoConfig, predyx: Predyx, store: DemoStore) {
     this.cfg = cfg;
@@ -29,9 +35,10 @@ export class DemoApp {
     this.store = store;
     this.sessions = new Sessions(cfg.sessionSecret, cfg.publicUrl.startsWith('https://'));
     this.events = new EventSync(predyx.client, store);
-    // UI kit backend: the browser widget talks to /predyx/*, this middleware signs the calls
-    // and only ever acts for the logged-in user.
-    this.uiKit = predyx.client.handler<Req>({ getUserId: (req) => req.demoUser ?? null });
+    // UI kit backend: the browser components talk to /predyx/*, this middleware signs the calls
+    // and only ever acts for the logged-in user. The API key never reaches the browser.
+    this.uiKit = predyx.client.handler<Req>({ getUserId: (req) => req.demoUser ?? null, stripPrefix: '/predyx' });
+    this.assets = loadAssets(cfg);
   }
 
   server(): Server {
@@ -50,33 +57,46 @@ export class DemoApp {
     const url = new URL(req.url ?? '/', 'http://demo.local');
     const path = url.pathname;
     const method = req.method ?? 'GET';
-    const q = { msg: url.searchParams.get('msg'), err: url.searchParams.get('err') };
+    const q: Flash = { msg: url.searchParams.get('msg'), err: url.searchParams.get('err') };
     req.demoUser = this.sessions.userId(req.headers.cookie);
+    const user = req.demoUser;
 
     if (path === '/health') return json(res, 200, { ok: true, mode: this.cfg.mode, events: { cursor: this.store.eventCursor, lastError: this.events.lastError } });
     if (path === '/webhooks/predyx' && method === 'POST') return this.webhook(req, res);
     if (path.startsWith('/predyx/')) return this.uiKit(req, res, () => json(res, 404, { error: 'not_found' }));
+    if (path.startsWith('/assets/') && method === 'GET') return this.asset(res, path);
 
     if (method === 'POST') this.checkOrigin(req);
 
-    if (path === '/' && method === 'GET') return req.demoUser ? redirect(res, '/app') : this.page(res, { title: 'Log in' }, loginPage());
+    // Public pages (markets are public; trading needs a login).
+    if (path === '/' && method === 'GET') return this.home(res, user, q);
+    if (path === '/markets' && method === 'GET') return this.marketsPage(res, user, url, q);
+    const mk = /^\/markets\/([^/]+)$/.exec(path);
+    if (mk && method === 'GET') return this.marketPage(res, user, decodeURIComponent(mk[1]!), url.searchParams.get('outcome'), q);
+    const frag = /^\/markets\/([^/]+)\/orders$/.exec(path);
+    if (frag && method === 'GET') return this.ordersFragment(res, user, decodeURIComponent(frag[1]!));
+
+    if (path === '/login' && method === 'GET') return user ? redirect(res, safeNext(url.searchParams.get('next'))) : this.page(res, { title: 'Log in', narrow: true, ...q }, loginPage(safeNext(url.searchParams.get('next'))));
     if (path === '/login' && method === 'POST') return this.login(req, res);
     if (path === '/logout' && method === 'POST') return redirect(res, '/', { 'set-cookie': this.sessions.clear() });
 
-    if (path.startsWith('/app')) {
-      if (!req.demoUser) return redirect(res, '/');
-      const user = req.demoUser;
-      if (path === '/app' && method === 'GET') return this.marketsPage(res, user, q);
-      if (path === '/app/portfolio' && method === 'GET') return this.portfolioPage(res, user, q);
-      const m = /^\/app\/markets\/([^/]+)$/.exec(path);
-      if (m && method === 'GET') return this.marketPage(res, user, decodeURIComponent(m[1]!), q);
+    // Old addresses of the first demo.
+    if (path === '/app' && method === 'GET') return redirect(res, '/');
+    if (path === '/app/portfolio' && method === 'GET') return redirect(res, '/portfolio');
+    const old = /^\/app\/markets\/([^/]+)$/.exec(path);
+    if (old && method === 'GET') return redirect(res, `/markets/${old[1]}`);
+
+    if (path === '/portfolio' || path.startsWith('/app/')) {
+      if (!user) return method === 'GET' ? redirect(res, `/login?next=${encodeURIComponent(path)}`) : redirect(res, '/login');
+      if (path === '/portfolio' && method === 'GET') return this.portfolioPage(res, user, q);
+      // Forms without JavaScript; the UI kit trade panel does the same through /predyx/*.
       if (path === '/app/trade' && method === 'POST') return this.trade(req, res, user);
       if (path === '/app/order' && method === 'POST') return this.order(req, res, user);
       const c = /^\/app\/orders\/([^/]+)\/cancel$/.exec(path);
       if (c && method === 'POST') return this.cancelOrder(req, res, user, decodeURIComponent(c[1]!));
     }
 
-    if (path.startsWith('/admin')) {
+    if (path === '/admin' || path.startsWith('/admin/')) {
       if (!this.isAdmin(req)) {
         res.writeHead(401, { 'www-authenticate': 'Basic realm="partner demo admin", charset="UTF-8"' });
         return void res.end('admin password required');
@@ -84,92 +104,94 @@ export class DemoApp {
       return this.admin(req, res, path, method, q);
     }
 
-    send(res, 404, this.view({ title: 'Not found' }, '<h1>Not found</h1>'));
+    send(res, 404, this.view({ title: 'Not found' }, v.notFound()), undefined, this.headers());
   }
 
   // ------------------------------------------------------------------ user side
 
   private async login(req: Req, res: ServerResponse): Promise<void> {
-    const name = (await readForm(req)).name ?? '';
-    if (!/^[A-Za-z0-9._-]{1,40}$/.test(name)) return redirect(res, '/?err=' + encodeURIComponent('Use letters, digits, dot, dash or underscore'));
+    const f = await readForm(req);
+    const name = f.name ?? '';
+    const next = safeNext(f.next);
+    if (!/^[A-Za-z0-9._-]{1,40}$/.test(name)) return redirect(res, `/login?next=${encodeURIComponent(next)}&err=${encodeURIComponent('Use letters, digits, dot, dash or underscore')}`);
     // The partner picks the externalUserId (its own user id); creating twice returns the same user.
     const externalUserId = `demo-${name.toLowerCase()}`;
     const created = await this.client.users.create({ externalUserId, displayName: name });
     if (!this.store.user(externalUserId)) this.store.addUser({ externalUserId, displayName: name, createdAt: created.createdAt ?? new Date().toISOString() });
-    redirect(res, '/app', { 'set-cookie': this.sessions.cookie(externalUserId) });
+    redirect(res, next, { 'set-cookie': this.sessions.cookie(externalUserId) });
   }
 
-  private async marketsPage(res: ServerResponse, user: string, q: Flash): Promise<void> {
-    const [me, list] = await Promise.all([this.client.users.get(user), this.client.markets.list({ status: 'open', limit: 50 })]);
-    const rows = await Promise.all(list.markets.map(async (m) => ({ m, prices: await this.prices(m) })));
-    const body = `<h1>Markets</h1>
-<div class="grid">${stat('Your balance', sats(me.availableSats))}${stat('Locked in orders', sats(me.lockedSats))}</div>
-<h2>Open markets</h2>
-${rows.length ? `<table><tr><th>Market</th><th>Outcomes</th><th>Ends</th></tr>${rows
-      .map(({ m, prices }) => `<tr><td><a href="/app/markets/${esc(m.marketId)}">${esc(m.title)}</a></td><td>${m.outcomes.map((o) => `${esc(o.title)} <b>${pct(prices.get(o.outcomeId))}</b>`).join(' · ')}</td><td class="muted">${esc(day(m.endTime))}</td></tr>`)
-      .join('')}</table>` : '<p class="muted">No open markets yet. Create one in Admin → Markets.</p>'}
-<p class="muted">If your balance is 0, give yourself some in Admin → Users (the partner's treasury allocates to its users).</p>`;
-    this.page(res, { title: 'Markets', user, ...q }, body);
+  private async home(res: ServerResponse, user: string | null | undefined, q: Flash): Promise<void> {
+    const [open, me, positions] = await Promise.all([this.openMarkets(), user ? this.me(user) : null, user ? this.client.users.positions(user, { status: 'open', limit: 50 }).catch(() => null) : null]);
+    const prices = await this.pricesFor(open);
+    // Trending binary markets get a sparkline from the last day of the price chart.
+    const ranked = [...open].sort((a, b) => cmpSats(b.volumeSats, a.volumeSats));
+    const sparks = new Map<string, number[]>();
+    await Promise.all(
+      ranked
+        .slice(1, 7)
+        .filter((m) => m.type === 'binary')
+        .map(async (m) => {
+          const chart = (await this.client.markets.chart(m.marketId, '1d').catch(() => null)) as { points?: Array<{ outcomeId: string; price: number; close?: number }> } | null;
+          const yes = m.outcomes[0]?.outcomeId;
+          sparks.set(m.marketId, (chart?.points ?? []).filter((p) => p.outcomeId === yes).map((p) => p.close ?? p.price));
+        }),
+    );
+    const held = await this.marketsById(v.positionList(positions).map((p) => p.marketId), open);
+    const body = v.home({ open: ranked, prices, sparks, me, positions: v.positionList(positions), held, heldPrices: await this.pricesFor([...held.values()]) });
+    this.page(res, { title: 'Prediction markets', active: 'home', user: me, categories: v.categoriesOf(open), ...q }, body);
   }
 
-  private async marketPage(res: ServerResponse, user: string, marketId: string, q: Flash): Promise<void> {
-    const [m, me] = await Promise.all([this.client.markets.get(marketId), this.client.users.get(user)]);
-    const prices = await this.prices(m);
-    const orders = await this.client.users.orders(user, marketId).catch(() => null);
-    const options = m.outcomes.map((o) => `<option value="${esc(o.outcomeId)}">${esc(o.title)} (${pct(prices.get(o.outcomeId))})</option>`).join('');
-    const body = `<h1>${esc(m.title)}</h1>
-<p class="muted">${esc(m.description ?? '')} <span class="pill">${esc(m.status)}</span> ends ${esc(day(m.endTime))}</p>
-<div class="grid">${m.outcomes.map((o) => stat(o.title, pct(prices.get(o.outcomeId)))).join('')}${stat('Your balance', sats(me.availableSats))}</div>
-<h2>Buy (amount in sats) or sell (shares) at the market price</h2>
-<form method="post" action="/app/trade" class="inline card">
-  <input type="hidden" name="marketId" value="${esc(m.marketId)}">
-  <select name="outcomeId">${options}</select>
-  <select name="side"><option value="buy">Buy</option><option value="sell">Sell</option></select>
-  <input name="amount" placeholder="sats to spend / shares to sell" required inputmode="numeric">
-  <button>Place trade</button>
-</form>
-<h2>Limit or stop order</h2>
-<form method="post" action="/app/order" class="inline card">
-  <input type="hidden" name="marketId" value="${esc(m.marketId)}">
-  <select name="outcomeId">${options}</select>
-  <select name="side"><option value="buy">Buy</option><option value="sell">Sell</option></select>
-  <select name="type"><option value="limit">Limit</option><option value="stop">Stop</option></select>
-  <input name="shares" placeholder="shares" required inputmode="decimal" size="8">
-  <input name="price" placeholder="price 0.01–0.99" inputmode="decimal" size="10">
-  <input name="stopPrice" placeholder="stop price (stop only)" inputmode="decimal" size="14">
-  <button>Place order</button>
-</form>
-<h2>Your orders here</h2>${orders ? ordersTable(orders, m.marketId) : '<p class="muted">Not available.</p>'}`;
-    this.page(res, { title: m.title, user, ...q }, body);
+  private async marketsPage(res: ServerResponse, user: string | null | undefined, url: URL, q: Flash): Promise<void> {
+    const status = url.searchParams.get('status') === 'resolved' ? 'resolved' : 'open';
+    const [list, me] = await Promise.all([this.client.markets.list({ status, limit: 100 }), user ? this.me(user) : null]);
+    const prices = await this.pricesFor(list.markets);
+    const category = url.searchParams.get('category') ?? '';
+    const query = (url.searchParams.get('q') ?? '').trim();
+    const body = v.markets({ list: list.markets, prices, category, query, status });
+    this.page(res, { title: 'Markets', active: 'markets', user: me, categories: v.categoriesOf(list.markets), query, ...q }, body);
+  }
+
+  private async marketPage(res: ServerResponse, user: string | null | undefined, marketId: string, outcomeId: string | null, q: Flash): Promise<void> {
+    const [m, me, open] = await Promise.all([this.client.markets.get(marketId), user ? this.me(user) : null, this.openMarkets()]);
+    const orders = user ? await this.client.users.orders(user, marketId).catch(() => null) : null;
+    const body = v.market({ m, outcomeId: m.outcomes.some((o) => o.outcomeId === outcomeId || o.noOutcomeId === outcomeId) ? outcomeId : null, signedIn: !!user, orders: v.orderList(orders) });
+    this.page(res, { title: m.title, active: 'markets', user: me, categories: v.categoriesOf(open), ...q }, body);
+  }
+
+  /** The "your orders" box on the market page; the browser reloads it after an order. */
+  private async ordersFragment(res: ServerResponse, user: string | null | undefined, marketId: string): Promise<void> {
+    const orders = user ? await this.client.users.orders(user, marketId).catch(() => null) : null;
+    send(res, 200, v.ordersBox(marketId, !!user, v.orderList(orders)), undefined, this.headers());
   }
 
   private async portfolioPage(res: ServerResponse, user: string, q: Flash): Promise<void> {
-    const [me, positions, tx] = await Promise.all([
-      this.client.users.get(user),
-      this.client.users.positions(user, { status: 'all', limit: 50 }).catch(unavailable),
-      this.client.users.transactions(user, { limit: 25 }).catch(unavailable),
+    const [me, positions, tx, open] = await Promise.all([
+      this.me(user),
+      this.client.users.positions(user, { status: 'all', limit: 100 }).catch(unavailable),
+      this.client.users.transactions(user, { limit: 50 }).catch(unavailable),
+      this.openMarkets(),
     ]);
-    const body = `<h1>Portfolio</h1>
-<div class="grid">${stat('Available', sats(me.availableSats))}${stat('Locked', sats(me.lockedSats))}</div>
-<h2>Positions</h2>${jsonBlock(positions)}
-<h2>Recent transactions</h2>${jsonBlock(tx)}`;
-    this.page(res, { title: 'Portfolio', user, ...q }, body);
+    const list = v.positionList(positions);
+    const held = await this.marketsById(list.map((p) => p.marketId), open);
+    const body = v.portfolio({ me, positions: list, positionsError: v.errorOf(positions), held, prices: await this.pricesFor([...held.values()]), tx, all: held });
+    this.page(res, { title: 'Portfolio', active: 'portfolio', user: me, categories: v.categoriesOf(open), narrow: false, ...q }, body);
   }
 
   private async trade(req: Req, res: ServerResponse, user: string): Promise<void> {
     const f = await readForm(req);
-    const back = `/app/markets/${encodeURIComponent(f.marketId ?? '')}`;
+    const back = `/markets/${encodeURIComponent(f.marketId ?? '')}`;
     const amount = f.amount ?? '';
     const result =
       f.side === 'sell'
         ? await this.client.trades.create({ externalUserId: user, marketId: f.marketId!, outcomeId: f.outcomeId!, side: 'sell', shares: Number(amount) })
         : await this.client.trades.create({ externalUserId: user, marketId: f.marketId!, outcomeId: f.outcomeId!, side: 'buy', amountSats: wholeSats(amount) });
-    redirect(res, `${back}?msg=${encodeURIComponent(`Trade done: ${short(result)}`)}`);
+    redirect(res, `${back}?msg=${encodeURIComponent(`Trade accepted: ${short(result)}`)}`);
   }
 
   private async order(req: Req, res: ServerResponse, user: string): Promise<void> {
     const f = await readForm(req);
-    const num = (v: string | undefined) => (v ? Number(v) : undefined);
+    const num = (s: string | undefined) => (s ? Number(s) : undefined);
     const result = await this.client.orders.create({
       externalUserId: user,
       marketId: f.marketId!,
@@ -180,58 +202,47 @@ ${rows.length ? `<table><tr><th>Market</th><th>Outcomes</th><th>Ends</th></tr>${
       price: num(f.price),
       stopPrice: num(f.stopPrice),
     });
-    redirect(res, `/app/markets/${encodeURIComponent(f.marketId ?? '')}?msg=${encodeURIComponent(`Order placed: ${short(result)}`)}`);
+    redirect(res, `/markets/${encodeURIComponent(f.marketId ?? '')}?msg=${encodeURIComponent(`Order placed: ${short(result)}`)}`);
   }
 
   private async cancelOrder(req: Req, res: ServerResponse, user: string, orderId: string): Promise<void> {
     const f = await readForm(req);
     await this.client.orders.cancel(orderId, user);
-    redirect(res, `/app/markets/${encodeURIComponent(f.marketId ?? '')}?msg=Order+cancelled`);
+    redirect(res, f.marketId ? `/markets/${encodeURIComponent(f.marketId)}?msg=Order+cancelled` : '/portfolio?msg=Order+cancelled');
   }
 
   // ------------------------------------------------------------------ admin (the partner's back office)
 
   private async admin(req: Req, res: ServerResponse, path: string, method: string, q: Flash): Promise<void> {
-    const v = { title: 'Admin', admin: true, ...q };
+    const section = path.startsWith('/admin/users') ? 'users' : path.startsWith('/admin/markets') ? 'markets' : path.startsWith('/admin/events') ? 'events' : 'treasury';
+    const page = (title: string, body: string) => this.page(res, { title, admin: true, adminSection: section, ...q }, body);
     if (path === '/admin' && method === 'GET') {
-      const [b, rec] = await Promise.all([this.client.balance(), this.client.reconciliation().catch((e) => ({ unavailable: String((e as Error).message) }))]);
-      const body = `<h1>Treasury</h1>
-<div class="grid">${stat('Treasury available', sats(b.availableSats))}${stat('Given to users', sats(b.allocatedAvailableSats))}${stat('In markets', sats(b.marketsSats))}${stat('Total', sats(b.totalSats))}${stat('Users', esc(b.subUserCount))}</div>
-<h2>Deposit (Lightning invoice to the treasury)</h2>
-<form method="post" action="/admin/deposit" class="inline card"><input name="amountSats" placeholder="sats" required inputmode="numeric"><button>Create invoice</button></form>
-<p class="muted">Withdrawals are requested in the partner panel (partners.predyx.com) with a second factor; the API only lists them.</p>
-<h2>Reconciliation</h2>${jsonBlock(rec)}`;
-      return this.page(res, v, body);
+      const [b, rec, withdrawals, fees, platform] = await Promise.all([
+        this.client.balance(),
+        this.client.reconciliation().catch(unavailable),
+        this.client.withdrawals.list({ limit: 10 }).catch(unavailable),
+        this.client.fees.get().catch(unavailable),
+        this.client.fees.platform().catch(unavailable),
+      ]);
+      return page('Treasury', v.adminTreasury({ b, rec, withdrawals, fees, platform }));
     }
     if (path === '/admin/deposit' && method === 'POST') {
       const f = await readForm(req);
       const d = await this.client.deposits.create({ amountSats: wholeSats(f.amountSats ?? '') });
-      return this.page(res, v, `<h1>Deposit created</h1><p class="muted">Pay the invoice with any Lightning wallet; the treasury balance moves when it settles.</p>${jsonBlock(d)}<p><a href="/admin">Back</a></p>`);
+      return page('Deposit', v.adminDeposit(d));
     }
+    const dep = /^\/admin\/deposits\/([^/]+)$/.exec(path);
+    if (dep && method === 'GET') return page('Deposit', v.adminDeposit(await this.client.deposits.get(decodeURIComponent(dep[1]!))));
     if (path === '/admin/users' && method === 'GET') {
       const list = await this.client.users.list({ sort: 'created_desc', limit: 100 });
-      const body = `<h1>Users</h1>
-<h2>Give or take back balance</h2>
-<form method="post" action="/admin/allocate" class="inline card">
-  <select name="externalUserId">${list.users.map((u) => `<option>${esc(u.externalUserId)}</option>`).join('')}</select>
-  <input name="amountSats" placeholder="sats" required inputmode="numeric">
-  <select name="direction"><option value="allocate">Give (treasury → user)</option><option value="takeBack">Take back (user → treasury)</option></select>
-  <button>Move</button>
-</form>
-<h2>Create users in bulk (one id per line)</h2>
-<form method="post" action="/admin/users/bulk" class="card"><textarea name="ids" placeholder="demo-user-2&#10;demo-user-3"></textarea><p><button>Create</button></p></form>
-<h2>All users</h2>
-<table><tr><th>externalUserId</th><th>Available</th><th>Locked</th><th>Status</th></tr>${list.users
-        .map((u) => `<tr><td>${esc(u.externalUserId)}</td><td>${sats(u.availableSats)}</td><td>${sats(u.lockedSats)}</td><td>${esc(u.status)}</td></tr>`)
-        .join('')}</table>`;
-      return this.page(res, v, body);
+      return page('Users', v.adminUsers(list.users as Array<Record<string, unknown>>));
     }
     if (path === '/admin/allocate' && method === 'POST') {
       const f = await readForm(req);
       const amountSats = wholeSats(f.amountSats ?? '');
       if (f.direction === 'takeBack') await this.client.users.takeBack(f.externalUserId!, { amountSats });
       else await this.client.users.allocate(f.externalUserId!, { amountSats });
-      return redirect(res, `/admin/users?msg=${encodeURIComponent(`${f.direction === 'takeBack' ? 'Took back' : 'Gave'} ${amountSats} sat ${f.direction === 'takeBack' ? 'from' : 'to'} ${f.externalUserId}`)}`);
+      return redirect(res, `/admin/users?msg=${encodeURIComponent(`${f.direction === 'takeBack' ? 'Took back' : 'Gave'} ${amountSats} sats ${f.direction === 'takeBack' ? 'from' : 'to'} ${f.externalUserId}`)}`);
     }
     if (path === '/admin/users/bulk' && method === 'POST') {
       const ids = [...new Set(((await readForm(req)).ids ?? '').split(/\s+/).filter(Boolean))].slice(0, 100);
@@ -242,29 +253,42 @@ ${rows.length ? `<table><tr><th>Market</th><th>Outcomes</th><th>Ends</th></tr>${
     }
     if (path === '/admin/markets' && method === 'GET') {
       const list = await this.client.markets.list({ status: 'all', limit: 100 });
-      const body = `<h1>Markets</h1>
-<h2>New market</h2>
-<form method="post" action="/admin/markets" class="card">
-  <p><input name="title" placeholder="Question, e.g. Will it rain in Istanbul tomorrow?" required maxlength="200" style="width:100%"></p>
-  <p><textarea name="outcomes" placeholder="One outcome per line (leave empty for Yes / No)"></textarea></p>
-  <p class="inline" style="display:flex;gap:8px;flex-wrap:wrap"><input name="days" value="7" size="4" inputmode="numeric"> days &nbsp; <input name="liquiditySats" placeholder="liquidity sats" inputmode="numeric"> <button>Create</button></p>
-</form>
-<h2>All markets</h2>
-<table><tr><th>Market</th><th>Status</th><th>Actions</th></tr>${list.markets.map((m) => marketRow(m)).join('')}</table>`;
-      return this.page(res, v, body);
+      return page('Markets', v.adminMarkets(list.markets));
     }
     if (path === '/admin/markets' && method === 'POST') {
       const f = await readForm(req);
       const lines = (f.outcomes ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
       const days = Math.min(365, Math.max(1, Number(f.days) || 7));
+      const category = (f.category ?? '').trim().toLowerCase();
       const m = await this.client.markets.create({
         title: f.title!,
+        ...(f.description ? { description: f.description } : {}),
+        ...(category ? { categories: [category] } : {}),
         type: lines.length > 2 ? 'multiple' : 'binary',
         outcomes: (lines.length >= 2 ? lines : ['Yes', 'No']).map((title) => ({ title })),
         endTime: new Date(Date.now() + days * 86_400_000).toISOString(),
         ...(f.liquiditySats ? { liquiditySats: wholeSats(f.liquiditySats) } : {}),
       });
-      return redirect(res, `/admin/markets?msg=${encodeURIComponent(`Created ${m.title}`)}`);
+      return redirect(res, `/admin/markets?msg=${encodeURIComponent(`Created: ${m.title}`)}`);
+    }
+    const edit = /^\/admin\/markets\/([^/]+)$/.exec(path);
+    if (edit) {
+      const marketId = decodeURIComponent(edit[1]!);
+      if (method === 'GET') {
+        const [m, trades, preview] = await Promise.all([this.client.markets.get(marketId), this.client.markets.trades(marketId, { limit: 20 }).catch(unavailable), this.client.markets.settlementPreview(marketId).catch(unavailable)]);
+        return page(m.title, v.adminMarket(m, trades, preview));
+      }
+      if (method === 'POST') {
+        const f = await readForm(req);
+        const days = f.days ? Math.min(365, Math.max(1, Number(f.days) || 0)) : 0;
+        await this.client.markets.update(marketId, {
+          ...(f.title ? { title: f.title } : {}),
+          ...(f.description !== undefined ? { description: f.description } : {}),
+          ...(f.category ? { categories: [f.category.toLowerCase()] } : {}),
+          ...(days ? { endTime: new Date(Date.now() + days * 86_400_000).toISOString() } : {}),
+        });
+        return redirect(res, `/admin/markets/${encodeURIComponent(marketId)}?msg=Saved`);
+      }
     }
     const act = /^\/admin\/markets\/([^/]+)\/(pause|resume|void|resolve)$/.exec(path);
     if (act && method === 'POST') {
@@ -278,19 +302,7 @@ ${rows.length ? `<table><tr><th>Market</th><th>Outcomes</th><th>Ends</th></tr>${
     }
     if (path === '/admin/events' && method === 'GET') {
       const [hook, deliveries] = await Promise.all([this.client.webhook.get().catch(() => null), this.client.webhook.deliveries({ limit: 20 }).catch(() => null)]);
-      const body = `<h1>Events</h1>
-<p class="muted">Handled once by id, whichever way they came: feed (<code>client.events.iterate</code>), webhook, or live stream. Cursor <code>${esc(this.store.eventCursor)}</code>. Refused webhooks (bad signature): ${this.store.webhookRefused}. ${this.events.lastError ? `<span style="color:var(--bad)">Last error: ${esc(this.events.lastError)}</span>` : ''}</p>
-<form method="post" action="/admin/events/poll" class="inline"><button class="ghost">Read new events now</button></form>
-<h2>Webhook</h2>
-<form method="post" action="/admin/webhook" class="inline card"><input name="url" value="${esc(hook?.url ?? `${this.cfg.publicUrl}/webhooks/predyx`)}" size="50"><select name="enabled"><option value="true">enabled</option><option value="false"${hook && !hook.enabled ? ' selected' : ''}>paused</option></select><button>Save</button></form>
-${hook ? jsonBlock(hook) : ''}
-<h2>Last handled events</h2>
-<table><tr><th>When</th><th>Type</th><th>Via</th><th>Data</th></tr>${this.store
-        .events(100)
-        .map((e) => `<tr><td class="muted">${esc(e.occurredAt)}</td><td>${esc(e.type)}</td><td><span class="pill">${esc(e.via)}</span></td><td><code>${esc(JSON.stringify(e.data)).slice(0, 300)}</code></td></tr>`)
-        .join('')}</table>
-<h2>Webhook deliveries (Predyx side)</h2>${deliveries ? jsonBlock(deliveries) : '<p class="muted">Not available.</p>'}`;
-      return this.page(res, v, body);
+      return page('Events', v.adminEvents({ hook, deliveries, events: this.store.events(100), cursor: this.store.eventCursor, refused: this.store.webhookRefused, lastError: this.events.lastError, defaultUrl: `${this.cfg.publicUrl}/webhooks/predyx` }));
     }
     if (path === '/admin/events/poll' && method === 'POST') {
       const n = await this.events.poll();
@@ -301,7 +313,7 @@ ${hook ? jsonBlock(hook) : ''}
       await this.client.webhook.set({ url: f.url, enabled: f.enabled !== 'false' });
       return redirect(res, '/admin/events?msg=Webhook+saved');
     }
-    send(res, 404, this.view(v, '<h1>Not found</h1>'));
+    send(res, 404, this.view({ title: 'Not found', admin: true }, v.notFound()), undefined, this.headers());
   }
 
   /**
@@ -332,15 +344,62 @@ ${hook ? jsonBlock(hook) : ''}
     json(res, out.status, out.body);
   }
 
-  // ------------------------------------------------------------------ helpers
+  // ------------------------------------------------------------------ data helpers
 
-  private async prices(m: Market): Promise<Map<string, number>> {
+  private openMarkets = async (): Promise<Market[]> => (await this.client.markets.list({ status: 'open', limit: 100 })).markets;
+
+  private async me(user: string): Promise<NonNullable<LayoutOpts['user']> & { raw: Me }> {
+    let me: Me;
     try {
-      const p = (await this.client.markets.prices(m.marketId)) as { outcomes?: Array<{ outcomeId: string; price: number }> };
-      return new Map((p.outcomes ?? []).map((o) => [o.outcomeId, Number(o.price)]));
-    } catch {
-      return new Map();
+      me = (await this.client.users.get(user)) as Me;
+    } catch (err) {
+      // Our login says the user exists but Predyx does not know it (e.g. test mode restarted):
+      // create it again; users.create returns the same user when it already exists.
+      if (!(err instanceof PredyxApiError && err.status === 404)) throw err;
+      const name = this.store.user(user)?.displayName ?? user.replace(/^demo-/, '');
+      me = (await this.client.users.create({ externalUserId: user, displayName: name })) as Me;
     }
+    return { id: user, name: me.displayName || user.replace(/^demo-/, ''), availableSats: me.availableSats ?? null, raw: me };
+  }
+
+  /** Current prices of each market, by outcome id (yes and no sides). */
+  private async pricesFor(markets: Market[]): Promise<Map<string, Map<string, number>>> {
+    const out = new Map<string, Map<string, number>>();
+    await Promise.all(
+      markets.slice(0, 100).map(async (m) => {
+        try {
+          const p = (await this.client.markets.prices(m.marketId)) as { outcomes?: Array<{ outcomeId: string; price: number | null; noOutcomeId?: string; noPrice?: number | null }> };
+          const map = new Map<string, number>();
+          for (const o of p.outcomes ?? []) {
+            if (o.price !== null && o.price !== undefined) map.set(o.outcomeId, Number(o.price));
+            if (o.noOutcomeId && o.noPrice !== null && o.noPrice !== undefined) map.set(o.noOutcomeId, Number(o.noPrice));
+          }
+          out.set(m.marketId, map);
+        } catch {
+          out.set(m.marketId, new Map());
+        }
+      }),
+    );
+    return out;
+  }
+
+  /** Markets for the given ids: from the open list when there, else one `markets.get` each. */
+  private async marketsById(ids: string[], known: Market[]): Promise<Map<string, Market>> {
+    const out = new Map(known.filter((m) => ids.includes(m.marketId)).map((m) => [m.marketId, m] as const));
+    await Promise.all([...new Set(ids)].filter((id) => !out.has(id)).map(async (id) => {
+      const m = await this.client.markets.get(id).catch(() => null);
+      if (m) out.set(id, m);
+    }));
+    return out;
+  }
+
+  // ------------------------------------------------------------------ plumbing
+
+  private asset(res: ServerResponse, path: string): void {
+    const a = this.assets.get(path);
+    if (!a) return json(res, 404, { error: 'not_found' });
+    res.writeHead(200, { 'content-type': a.type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    res.end(a.body);
   }
 
   private isAdmin(req: Req): boolean {
@@ -374,59 +433,74 @@ ${hook ? jsonBlock(hook) : ''}
     throw new HttpError(403, 'cross-site form post refused');
   }
 
-  private view(o: Omit<Parameters<typeof layout>[0], 'mode'>, body: string): string {
-    return layout({ ...o, mode: this.cfg.mode }, body);
+  /** Fonts from Google Fonts; the live price stream (if a publishable key is set) on its own origin. */
+  private headers(): Record<string, string> {
+    const stream = this.cfg.publishableKey ? ` ${new URL(this.cfg.streamUrl).origin} ${new URL(this.cfg.streamUrl).origin.replace(/^http/, 'ws')}` : '';
+    return {
+      'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'${stream}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+    };
   }
 
-  private page(res: ServerResponse, o: Omit<Parameters<typeof layout>[0], 'mode'>, body: string): void {
-    send(res, 200, this.view(o, body));
+  private view(o: Omit<LayoutOpts, 'mode' | 'brand'>, body: string): string {
+    const data: Record<string, string> = {};
+    if (this.cfg.publishableKey) {
+      data['stream-key'] = this.cfg.publishableKey;
+      data['stream-url'] = this.cfg.streamUrl;
+    }
+    return layout({ ...o, mode: this.cfg.mode, brand: this.cfg.brandName, data }, body);
+  }
+
+  private page(res: ServerResponse, o: Omit<LayoutOpts, 'mode' | 'brand'>, body: string): void {
+    send(res, 200, this.view(o, body), undefined, this.headers());
   }
 
   /** Predyx errors are shown as they come (status, code, request id), so a partner sees what to handle. */
   private fail(res: ServerResponse, err: unknown): void {
     if (res.headersSent) return void res.end();
-    if (err instanceof HttpError) return send(res, err.status, this.view({ title: 'Error', err: err.message }, ''));
+    const h = this.headers();
+    if (err instanceof HttpError) return send(res, err.status, this.view({ title: 'Error', err: err.message }, v.back()), undefined, h);
     if (err instanceof PredyxApiError) {
       const text = `Predyx said ${err.status}${err.code ? ` ${err.code}` : ''}: ${err.message}${err.requestId ? ` (request ${err.requestId})` : ''}`;
-      return send(res, err.status === 404 ? 404 : 400, this.view({ title: 'Predyx error', err: text }, '<p><a href="javascript:history.back()">Back</a></p>'));
+      return send(res, err.status === 404 ? 404 : 400, this.view({ title: 'Predyx error', err: text }, v.back()), undefined, h);
     }
-    if (err instanceof PredyxNetworkError) return send(res, 502, this.view({ title: 'Predyx unreachable', err: `Could not reach Predyx: ${err.message}` }, ''));
+    if (err instanceof PredyxNetworkError) return send(res, 502, this.view({ title: 'Predyx unreachable', err: `Could not reach Predyx: ${err.message}` }, v.back()), undefined, h);
     console.error('demo: unexpected error', err);
-    send(res, 500, this.view({ title: 'Error', err: 'Unexpected error, see the server log' }, ''));
+    send(res, 500, this.view({ title: 'Error', err: 'Unexpected error, see the server log' }, v.back()), undefined, h);
   }
 }
 
-type Flash = { msg: string | null; err: string | null };
-
-function wholeSats(v: string): string {
-  if (!/^[1-9]\d{0,15}$/.test(v.replace(/[,_\s]/g, ''))) throw new HttpError(400, 'Amount must be a whole number of sats');
-  return v.replace(/[,_\s]/g, '');
+/** The browser files: the site script, the UI kit bundle and (for the live stream) socket.io. */
+function loadAssets(cfg: DemoConfig): Map<string, { body: Buffer | string; type: string }> {
+  const js = 'text/javascript; charset=utf-8';
+  const out = new Map<string, { body: Buffer | string; type: string }>();
+  out.set('/assets/site.js', { body: readFileSync(new URL('./site.js', import.meta.url)), type: js });
+  try {
+    out.set('/assets/predyx-ui-kit.js', { body: readFileSync(cfg.uiKitBundle), type: js });
+  } catch {
+    console.error(`partner-demo: UI kit bundle not found at ${cfg.uiKitBundle} (npm run ui-kit:sync); market page and portfolio will not load their components`);
+  }
+  try {
+    const require = createRequire(import.meta.url);
+    out.set('/assets/socket.io.js', { body: readFileSync(require.resolve('socket.io-client/dist/socket.io.esm.min.js')), type: js });
+  } catch {
+    // Without socket.io-client the UI kit polls prices.
+  }
+  return out;
 }
+
+/** Only paths on this site after login (no open redirect). */
+function safeNext(next: string | null | undefined): string {
+  return next && /^\/(?!\/)[\w\-./?=&%]*$/.test(next) ? next : '/';
+}
+
+function wholeSats(s: string): string {
+  if (!/^[1-9]\d{0,15}$/.test(s.replace(/[,_\s]/g, ''))) throw new HttpError(400, 'Amount must be a whole number of sats');
+  return s.replace(/[,_\s]/g, '');
+}
+
+const cmpSats = (a: string, b: string) => (BigInt(a || '0') > BigInt(b || '0') ? 1 : BigInt(a || '0') < BigInt(b || '0') ? -1 : 0);
 
 /** For read-only panels: show why a call failed instead of failing the whole page. */
 const unavailable = (err: unknown) => ({ unavailable: err instanceof PredyxApiError ? `${err.status} ${err.code ?? ''}`.trim() : String((err as Error).message) });
 
-const pct = (p: number | undefined) => (p === undefined || Number.isNaN(p) ? '–' : `${Math.round(p * 100)}%`);
-const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : '–');
-const short = (v: unknown) => JSON.stringify(v).slice(0, 220);
-
-function marketRow(m: Market): string {
-  const id = esc(m.marketId);
-  const btn = (action: string, label: string) => `<form method="post" action="/admin/markets/${id}/${action}"><button class="ghost">${label}</button></form>`;
-  const resolve = `<form method="post" action="/admin/markets/${id}/resolve" class="inline"><select name="winningOutcomeId">${m.outcomes.map((o) => `<option value="${esc(o.outcomeId)}">${esc(o.title)}</option>`).join('')}</select><button>Resolve</button></form>`;
-  const open = m.status === 'open' || m.status === 'paused';
-  return `<tr><td><a href="/app/markets/${id}">${esc(m.title)}</a><div class="muted">${id}</div></td><td><span class="pill">${esc(m.status)}</span></td><td class="inline" style="display:flex;gap:6px;flex-wrap:wrap">${open ? (m.status === 'paused' ? btn('resume', 'Resume') : btn('pause', 'Pause')) + resolve + btn('void', 'Void') : ''}</td></tr>`;
-}
-
-function ordersTable(orders: unknown, marketId: string): string {
-  const list = (Array.isArray(orders) ? orders : ((orders as { orders?: unknown[] })?.orders ?? [])) as Array<Record<string, unknown>>;
-  if (!list.length) return '<p class="muted">No orders.</p>';
-  return `<table><tr><th>Order</th><th>Side</th><th>Shares</th><th>Price</th><th>Status</th><th></th></tr>${list
-    .map((o) => {
-      const id = String(o.orderId ?? o.id ?? '');
-      return `<tr><td class="muted">${esc(id)}</td><td>${esc(o.side)}</td><td>${esc(o.shares ?? o.remainingShares)}</td><td>${esc(o.price ?? o.stopPrice)}</td><td>${esc(o.status)}</td><td>${
-        id ? `<form method="post" action="/app/orders/${esc(id)}/cancel"><input type="hidden" name="marketId" value="${esc(marketId)}"><button class="ghost">Cancel</button></form>` : ''
-      }</td></tr>`;
-    })
-    .join('')}</table>`;
-}
+const short = (x: unknown) => JSON.stringify(x).slice(0, 220);
