@@ -76,8 +76,9 @@ test('site: login creates the Predyx user; admin gives balance; user trades; gua
   assert.equal((await post('/admin/markets', { title: 'Rain tomorrow?' }, admin)).status, 303);
   assert.equal((await post('/admin/allocate', { externalUserId: 'demo-alice', amountSats: '1000', direction: 'allocate' }, admin)).status, 303);
   const market = (await predyx.client.markets.list()).markets[0]!;
-  const trade = await post('/app/trade', { marketId: market.marketId, outcomeId: market.outcomes[0]!.outcomeId, side: 'buy', amount: '400' }, { cookie });
-  assert.equal(trade.status, 303);
+  // The UI kit trades through the SDK handler at /predyx/*, for the session's user.
+  const trade = await fetch(base + '/predyx/trades', { method: 'POST', headers: { cookie, 'content-type': 'application/json', 'idempotency-key': 'test-trade-0001' }, body: JSON.stringify({ marketId: market.marketId, outcomeId: market.outcomes[0]!.outcomeId, side: 'buy', amountSats: '400' }) });
+  assert.equal(trade.status, 202);
   assert.equal(String((await predyx.client.users.get('demo-alice')).availableSats), '600');
 
   assert.equal((await post('/admin/allocate', { externalUserId: 'demo-alice', amountSats: '1', direction: 'allocate' }, { ...admin, origin: 'https://evil.example' })).status, 403);
@@ -89,7 +90,7 @@ test('site: login creates the Predyx user; admin gives balance; user trades; gua
   const tooBig = await post('/admin/allocate', { externalUserId: 'demo-alice', amountSats: '9999999', direction: 'allocate' }, admin);
   assert.equal(tooBig.status, 400);
   assert.match(await tooBig.text(), /PARTNER_LIMIT_MAX_ALLOCATE_SATS/);
-  for (const p of ['/', '/markets', '/portfolio', `/markets/${market.marketId}`, `/markets/${market.marketId}/orders`]) assert.equal((await fetch(base + p, { headers: { cookie } })).status, 200, p);
+  for (const p of ['/', '/markets', '/portfolio', `/markets/${market.marketId}`]) assert.equal((await fetch(base + p, { headers: { cookie } })).status, 200, p);
   for (const p of ['/admin', '/admin/users', '/admin/markets', `/admin/markets/${market.marketId}`, '/admin/events']) assert.equal((await fetch(base + p, { headers: admin })).status, 200, p);
   // Old addresses still lead somewhere.
   for (const [from, to] of [['/app', '/'], ['/app/portfolio', '/portfolio'], [`/app/markets/${market.marketId}`, `/markets/${market.marketId}`]]) {
@@ -107,19 +108,20 @@ test('site: pages show SDK data; guests browse, the portfolio needs a login; no 
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  const empty = await (await fetch(base + '/')).text();
-  assert.match(empty, /No open markets yet/);
   const m = await predyx.client.markets.create({ title: 'Will the bridge open in May?', categories: ['city'], outcomes: [{ title: 'Yes' }, { title: 'No' }], endTime: new Date(Date.now() + 86_400_000).toISOString(), initialProbabilities: [0.62, 0.38] });
   const home = await fetch(base + '/');
   assert.equal(home.status, 200);
   assert.match(home.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+  // Pages are made of UI kit components; the header's category links come from the SDK.
   const html = await home.text();
-  assert.match(html, /Will the bridge open in May\?/);
-  assert.match(html, /62¢/);
-  assert.match(html, /Log in/);
-  assert.match(await (await fetch(`${base}/markets?category=city`)).text(), /Will the bridge open in May\?/);
-  assert.doesNotMatch(await (await fetch(`${base}/markets?q=nothing-like-this`)).text(), /Will the bridge open/);
-  assert.match(await (await fetch(`${base}/markets/${m.marketId}`)).text(), new RegExp(`<predyx-market market-id="${m.marketId}"`));
+  for (const tag of ['<predyx-markets card="featured"', '<predyx-portfolio-summary', '<predyx-markets heading="Quick predict"', '<predyx-categories', '<predyx-balance sign-in-href="/login">']) assert.ok(html.includes(tag), tag);
+  assert.match(html, /href="\/markets\?category=city">City</);
+  assert.match(await (await fetch(`${base}/markets?category=city`)).text(), /<predyx-markets heading="City" category="city"/);
+  assert.match(await (await fetch(`${base}/markets?q=%22%3E%3Cscript%3E`)).text(), /q="&quot;&gt;&lt;script&gt;"/);
+  const page = await (await fetch(`${base}/markets/${m.marketId}`)).text();
+  assert.match(page, new RegExp(`<predyx-market market-id="${m.marketId}"`));
+  assert.match(page, new RegExp(`<predyx-orders class="card pad2" market-id="${m.marketId}"`));
+  assert.equal((await fetch(`${base}/markets/00000000-0000-4000-8000-000000000000`)).status, 404);
 
   const portfolio = await fetch(base + '/portfolio', { redirect: 'manual' });
   assert.equal(portfolio.status, 303);
@@ -187,5 +189,9 @@ test('site: the UI kit handler trades for the logged-in user only; orders, resol
   assert.ok(!types.includes('balance.deallocated'), 'internal balance moves stay out of the feed');
   const tx = (await c.users.transactions('demo-carol')) as { transactions: Array<{ type: string }> };
   assert.deepEqual(tx.transactions.map((x) => x.type).slice(0, 2), ['payout', 'order.refund']);
-  assert.match(await (await fetch(base + '/portfolio', { headers: { cookie } })).text(), /Winnings paid/);
+  // The one route the demo adds for the kit: /predyx/me/transactions, for the session's user only.
+  assert.equal((await fetch(base + '/predyx/me/transactions')).status, 401);
+  const mine = (await (await kit('/me/transactions?limit=5')).json()) as { transactions: Array<{ type: string }> };
+  assert.equal(mine.transactions[0]!.type, 'payout');
+  assert.match(await (await fetch(base + '/portfolio', { headers: { cookie } })).text(), /<predyx-transactions/);
 });

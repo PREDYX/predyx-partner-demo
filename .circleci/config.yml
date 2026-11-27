@@ -1,6 +1,6 @@
 version: 2.1
 
-# partner-demo pipeline (partner-gecis/06-test-plani.md §3).
+# partner-demo pipeline (partner test plan §3).
 #
 # Every push: unit tests + e2e in test mode, and level 1 (Docker bridge with the stub core).
 # development: deploy to the test server, then level 3 e2e there (the server's address is the

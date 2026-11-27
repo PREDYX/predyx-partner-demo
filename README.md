@@ -1,16 +1,17 @@
 # Predyx partner demo
 
-A small but complete prediction-market site built only on `@predyx/partner-sdk` and the partner UI kit. Run it, click through it, then read `src/app.ts`: every Predyx call is one `client.` line (`src/views.ts` only turns the answers into HTML). Nothing on the pages is hard-coded: markets, prices, balances and positions all come from the SDK.
+A small but complete prediction-market site built only on `@predyx/partner-sdk` and the partner UI kit. Every user page is made of the kit's web components, which load their data from this site's `/predyx/*` (the SDK handler); the site adds its own login, header and back office. Read `src/app.ts`: every server-side Predyx call is one `client.` line (`src/views.ts` only places components and renders the admin forms). Nothing on the pages is hard-coded: markets, prices, balances and positions all come from the SDK.
 
 ![Home](docs/screenshots/home.jpg)
 
-| Page | What it shows | SDK calls |
+| Page | Made of | SDK calls (through the handler unless noted) |
 | --- | --- | --- |
-| Log in | Your own login (a nickname here); Predyx gets only the id you choose for the user | `users.create` |
-| Home | Featured market, your portfolio, quick Yes/No picks, trending markets, categories; prices in ¢ per share, kept live | `markets.list`, `markets.prices`, `markets.chart`, `users.get`, `users.positions` |
-| Markets | All open or resolved markets, by category or search | `markets.list`, `markets.prices` |
-| Market | UI kit `<predyx-market>`: chart, order book, trade panel (market, limit, stop orders); your orders with cancel | through the SDK handler at `/predyx/*`; `users.orders`, `orders.cancel` |
-| Portfolio | Totals, UI kit `<predyx-portfolio>` (positions with P&L, open orders), transactions | `users.get`, `users.positions`, `users.transactions` |
+| Log in | The site's own form; Predyx gets only the id you choose for the user | `users.create` (server) |
+| Header | `<predyx-balance>` (cash, or a sign-in button) | `users.get` |
+| Home | `<predyx-markets card="featured">`, `<predyx-portfolio-summary>`, `<predyx-markets layout="strip" card="quick">`, `<predyx-markets card="spark">`, `<predyx-categories>`; prices in ¢ per share, kept live | `markets.list`, `markets.get`, `markets.prices`, `markets.chart`, `users.get`, `users.positions` |
+| Markets | `<predyx-markets>` with search, sort, status and category filters | `markets.list`, `markets.prices` |
+| Market | `<predyx-market>` (chart, order book, recent trades, trade panel: market, limit, stop orders), `<predyx-orders>` (your orders, cancel) | `markets.*`, `trades.create`, `orders.create`, `orders.cancel`, `users.orders` |
+| Portfolio | `<predyx-portfolio>` (balance, positions with P&L, open orders), `<predyx-transactions>` | `users.get`, `users.positions`, `users.orders`, `users.transactions` (a route this site adds: `/predyx/me/transactions`) |
 | Admin → Treasury | Treasury, deposits (Lightning invoice), withdrawals (read only), reconciliation, fees | `balance`, `deposits.create`, `deposits.get`, `withdrawals.list`, `reconciliation`, `fees.get`, `fees.platform` |
 | Admin → Users | Give balance to a user and take it back; create users in bulk | `users.list`, `users.allocate`, `users.takeBack`, `users.createMany` |
 | Admin → Markets | Create, edit, pause, resume, resolve, void; settlement preview, recent trades | `markets.create`, `markets.update`, `markets.pause`, `markets.resume`, `markets.resolve`, `markets.void`, `markets.settlementPreview`, `markets.trades` |
@@ -36,9 +37,9 @@ Log in as anyone, open Admin (footer) → Users → give yourself some sats, the
 
 ### The UI kit
 
-The market page and the portfolio use the partner UI kit's web components. The browser loads `vendor/predyx-ui-kit.bundle.js` (served at `/assets/predyx-ui-kit.js`); after changing the kit, build it there (`npm run build`) and copy it in with `npm run ui-kit:sync` (or `npm run ui-kit:sync -- <path to the kit>`). The kit talks only to this site's `/predyx/*` (the SDK handler: the API key stays on the server, the session decides the user). Prices are polled every few seconds; with `PREDYX_PUBLISHABLE_KEY` set they come live from Predyx's public stream. The theme is plain CSS custom properties in `src/pages.ts` (`--predyx-*`).
+Every user page is built from the partner UI kit's web components (see the kit's component book, `docs/book/index.html` in the kit repo). The browser loads `vendor/predyx-ui-kit.bundle.js` (served at `/assets/predyx-ui-kit.js`); after changing the kit, build it there (`npm run build`) and copy it in with `npm run ui-kit:sync` (or `npm run ui-kit:sync -- <path to the kit>`). The kit talks only to this site's `/predyx/*` (the SDK handler: the API key stays on the server, the session decides the user). Prices are polled every few seconds; with `PREDYX_PUBLISHABLE_KEY` set they come live from Predyx's public stream. The theme is plain CSS custom properties in `src/pages.ts` (`--predyx-*`).
 
-Screenshots: [home](docs/screenshots/home.jpg), [market](docs/screenshots/market.jpg), [portfolio](docs/screenshots/portfolio.jpg), [admin treasury](docs/screenshots/admin-treasury.jpg), [admin markets](docs/screenshots/admin-markets.jpg).
+Screenshots: [home](docs/screenshots/home.jpg), [markets](docs/screenshots/markets.jpg), [market](docs/screenshots/market.jpg), [portfolio](docs/screenshots/portfolio.jpg), [admin treasury](docs/screenshots/admin-treasury.jpg), [admin markets](docs/screenshots/admin-markets.jpg).
 
 ## Against a real bridge
 
@@ -57,7 +58,7 @@ npm run e2e                 # e2e suite in test mode
 npm run e2e -- E2E-04 SEC   # some scenarios (ids or prefixes)
 ```
 
-The same suite runs on three levels (`E2E_LEVEL`): `test` (in-memory), `stub` (the Docker bridge in `bridge-auth/deploy/docker` with its stub core), `full` (a real bridge and services). Scenario ids follow the test plan (`partner-gecis/06-test-plani.md`). `E2E_JUNIT=results/e2e.xml` also writes JUnit XML.
+The same suite runs on three levels (`E2E_LEVEL`): `test` (in-memory), `stub` (the Docker bridge in `bridge-auth/deploy/docker` with its stub core), `full` (a real bridge and services). Scenario ids follow the partner test plan. `E2E_JUNIT=results/e2e.xml` also writes JUnit XML.
 
 Load: `LOAD_RPS=50 LOAD_SECONDS=60 npm run load` (never against prod). See `.env.example` for the knobs.
 

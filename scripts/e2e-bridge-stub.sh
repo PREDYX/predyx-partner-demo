@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Level 1 (06-test-plani.md §1): the Docker bridge (nginx + bridge-auth + Redis + stub core),
+# Level 1 (partner test plan §1): the Docker bridge (nginx + bridge-auth + Redis + stub core),
 # then the demo's e2e suite through it with real signatures.
 # Usage: scripts/e2e-bridge-stub.sh [path-to-bridge-auth]   (default ../bridge-auth)
 set -euo pipefail

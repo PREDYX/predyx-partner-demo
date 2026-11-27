@@ -1,7 +1,8 @@
-// Browser side of the demo. The UI kit talks only to this site's /predyx/* (the SDK handler, which
-// holds the API key); live prices come from Predyx's public stream when a publishable key is set,
-// otherwise the kit polls prices from /predyx/*. Served at /assets/site.js.
-import { configure, getKit } from '/assets/predyx-ui-kit.js';
+// Browser side of the demo: configures the partner UI kit, whose components make up every user
+// page. The kit talks only to this site's /predyx/* (the SDK handler, which holds the API key);
+// live prices come from Predyx's public stream when a publishable key is set, otherwise the kit
+// polls prices from /predyx/*. Served at /assets/site.js.
+import { configure } from '/assets/predyx-ui-kit.js';
 
 const data = document.body.dataset;
 
@@ -29,82 +30,10 @@ configure({
   },
 });
 
-// ------------------------------------------------------------------ live prices on server-rendered cards
-
-const cents = (p) => {
-  if (p === null || p === undefined || !Number.isFinite(p)) return '–';
-  const c = p * 100;
-  return `${(c > 0 && c < 1) || (c > 99 && c < 100) ? c.toFixed(1) : Math.round(c)}¢`;
-};
-
-const cards = new Map();
-for (const el of document.querySelectorAll('[data-mid]')) {
-  const id = el.dataset.mid;
-  if (!cards.has(id)) cards.set(id, []);
-  cards.get(id).push(el);
-}
-for (const [marketId, els] of cards) {
-  getKit().feed.subscribe(marketId, (prices) => {
-    const map = new Map();
-    for (const o of prices.outcomes ?? []) {
-      if (o.price !== null && o.price !== undefined) map.set(o.outcomeId, o.price);
-      if (o.noOutcomeId && o.noPrice !== null && o.noPrice !== undefined) map.set(o.noOutcomeId, o.noPrice);
-    }
-    for (const el of els) {
-      for (const row of el.querySelectorAll('[data-oid]')) {
-        const p = map.get(row.dataset.oid);
-        if (p === undefined) continue;
-        const text = row.querySelector('[data-p]');
-        if (text) text.textContent = cents(p);
-        const bar = row.querySelector('[data-w]');
-        if (bar) bar.style.width = `${Math.max(0, Math.min(100, Math.round(p * 100)))}%`;
-      }
-    }
-  });
-}
-
-// ------------------------------------------------------------------ cash in the header, order box
-
-const cashEl = document.querySelector('[data-cash]');
-async function refreshCash() {
-  if (!cashEl) return;
-  try {
-    const r = await fetch('/predyx/me', { credentials: 'same-origin', headers: { accept: 'application/json' } });
-    if (!r.ok) return;
-    const me = await r.json();
-    cashEl.textContent = `${String(me.availableSats ?? '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',')} sats`;
-  } catch {
-    // keep the last value
-  }
-}
-
-async function refreshFragments() {
-  for (const el of document.querySelectorAll('[data-refresh]')) {
-    try {
-      const r = await fetch(el.dataset.refresh, { credentials: 'same-origin' });
-      if (r.ok) el.innerHTML = await r.text();
-    } catch {
-      // keep the last view
-    }
-  }
-}
-
-let pending = null;
-const refreshSoon = () => {
-  clearTimeout(pending);
-  // Trades are accepted asynchronously; give the fill a moment.
-  pending = setTimeout(() => void Promise.all([refreshCash(), refreshFragments()]), 700);
-};
-for (const ev of ['predyx-order-placed', 'predyx-order-cancelled']) document.addEventListener(ev, refreshSoon);
-if (cashEl) setInterval(() => !document.hidden && void refreshCash(), 15_000);
-if (document.querySelector('[data-refresh]')) setInterval(() => !document.hidden && void refreshFragments(), 10_000);
-
-// The kit asks the visitor to sign in on the partner's site.
+// A kit component asks the visitor to sign in on this site.
 document.addEventListener('predyx-auth-required', () => {
-  location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  if (location.pathname !== '/login') location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
 });
-
-// ------------------------------------------------------------------ small things
 
 // Confirm before irreversible admin actions (no inline handlers: the CSP allows none).
 document.addEventListener('submit', (e) => {

@@ -2,7 +2,7 @@ import { generateKeyPair, PredyxClient, signRequest, toPrivateKey, type Market }
 import { check, eq, rejects, type Ctx, type Scenario } from './runner.ts';
 
 /**
- * The e2e suite (06-test-plani.md §5). Ids match the plan. Each scenario names the levels it is
+ * The e2e suite (partner test plan §5). Ids match the plan. Each scenario names the levels it is
  * meaningful on; amounts are small and every run uses its own users and markets (`runId`), so
  * it can run again and again against the same test environment.
  */

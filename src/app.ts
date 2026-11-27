@@ -63,18 +63,23 @@ export class DemoApp {
 
     if (path === '/health') return json(res, 200, { ok: true, mode: this.cfg.mode, events: { cursor: this.store.eventCursor, lastError: this.events.lastError } });
     if (path === '/webhooks/predyx' && method === 'POST') return this.webhook(req, res);
+    // One route the SDK handler does not have yet, for <predyx-transactions>.
+    if (path === '/predyx/me/transactions' && method === 'GET') return this.transactions(res, user, url);
     if (path.startsWith('/predyx/')) return this.uiKit(req, res, () => json(res, 404, { error: 'not_found' }));
     if (path.startsWith('/assets/') && method === 'GET') return this.asset(res, path);
 
     if (method === 'POST') this.checkOrigin(req);
 
-    // Public pages (markets are public; trading needs a login).
-    if (path === '/' && method === 'GET') return this.home(res, user, q);
-    if (path === '/markets' && method === 'GET') return this.marketsPage(res, user, url, q);
+    // Pages: the UI kit's components, which load their data from /predyx/*. Markets are public;
+    // trading and the portfolio need a login.
+    if (path === '/' && method === 'GET') return this.userPage(res, user, { title: 'Prediction markets', active: 'home', ...q }, v.home());
+    if (path === '/markets' && method === 'GET') {
+      const status = url.searchParams.get('status') === 'resolved' ? 'resolved' : 'open';
+      const query = (url.searchParams.get('q') ?? '').trim();
+      return this.userPage(res, user, { title: 'Markets', active: 'markets', query, ...q }, v.markets({ category: url.searchParams.get('category') ?? '', query, status }));
+    }
     const mk = /^\/markets\/([^/]+)$/.exec(path);
     if (mk && method === 'GET') return this.marketPage(res, user, decodeURIComponent(mk[1]!), url.searchParams.get('outcome'), q);
-    const frag = /^\/markets\/([^/]+)\/orders$/.exec(path);
-    if (frag && method === 'GET') return this.ordersFragment(res, user, decodeURIComponent(frag[1]!));
 
     if (path === '/login' && method === 'GET') return user ? redirect(res, safeNext(url.searchParams.get('next'))) : this.page(res, { title: 'Log in', narrow: true, ...q }, loginPage(safeNext(url.searchParams.get('next'))));
     if (path === '/login' && method === 'POST') return this.login(req, res);
@@ -86,14 +91,9 @@ export class DemoApp {
     const old = /^\/app\/markets\/([^/]+)$/.exec(path);
     if (old && method === 'GET') return redirect(res, `/markets/${old[1]}`);
 
-    if (path === '/portfolio' || path.startsWith('/app/')) {
-      if (!user) return method === 'GET' ? redirect(res, `/login?next=${encodeURIComponent(path)}`) : redirect(res, '/login');
-      if (path === '/portfolio' && method === 'GET') return this.portfolioPage(res, user, q);
-      // Forms without JavaScript; the UI kit trade panel does the same through /predyx/*.
-      if (path === '/app/trade' && method === 'POST') return this.trade(req, res, user);
-      if (path === '/app/order' && method === 'POST') return this.order(req, res, user);
-      const c = /^\/app\/orders\/([^/]+)\/cancel$/.exec(path);
-      if (c && method === 'POST') return this.cancelOrder(req, res, user, decodeURIComponent(c[1]!));
+    if (path === '/portfolio' && method === 'GET') {
+      if (!user) return redirect(res, `/login?next=${encodeURIComponent(path)}`);
+      return this.userPage(res, user, { title: 'Portfolio', active: 'portfolio', ...q }, v.portfolio());
     }
 
     if (path === '/admin' || path.startsWith('/admin/')) {
@@ -121,94 +121,28 @@ export class DemoApp {
     redirect(res, next, { 'set-cookie': this.sessions.cookie(externalUserId) });
   }
 
-  private async home(res: ServerResponse, user: string | null | undefined, q: Flash): Promise<void> {
-    const [open, me, positions] = await Promise.all([this.openMarkets(), user ? this.me(user) : null, user ? this.client.users.positions(user, { status: 'open', limit: 50 }).catch(() => null) : null]);
-    const prices = await this.pricesFor(open);
-    // Trending binary markets get a sparkline from the last day of the price chart.
-    const ranked = [...open].sort((a, b) => cmpSats(b.volumeSats, a.volumeSats));
-    const sparks = new Map<string, number[]>();
-    await Promise.all(
-      ranked
-        .slice(1, 7)
-        .filter((m) => m.type === 'binary')
-        .map(async (m) => {
-          const chart = (await this.client.markets.chart(m.marketId, '1d').catch(() => null)) as { points?: Array<{ outcomeId: string; price: number; close?: number }> } | null;
-          const yes = m.outcomes[0]?.outcomeId;
-          sparks.set(m.marketId, (chart?.points ?? []).filter((p) => p.outcomeId === yes).map((p) => p.close ?? p.price));
-        }),
-    );
-    const held = await this.marketsById(v.positionList(positions).map((p) => p.marketId), open);
-    const body = v.home({ open: ranked, prices, sparks, me, positions: v.positionList(positions), held, heldPrices: await this.pricesFor([...held.values()]) });
-    this.page(res, { title: 'Prediction markets', active: 'home', user: me, categories: v.categoriesOf(open), ...q }, body);
-  }
-
-  private async marketsPage(res: ServerResponse, user: string | null | undefined, url: URL, q: Flash): Promise<void> {
-    const status = url.searchParams.get('status') === 'resolved' ? 'resolved' : 'open';
-    const [list, me] = await Promise.all([this.client.markets.list({ status, limit: 100 }), user ? this.me(user) : null]);
-    const prices = await this.pricesFor(list.markets);
-    const category = url.searchParams.get('category') ?? '';
-    const query = (url.searchParams.get('q') ?? '').trim();
-    const body = v.markets({ list: list.markets, prices, category, query, status });
-    this.page(res, { title: 'Markets', active: 'markets', user: me, categories: v.categoriesOf(list.markets), query, ...q }, body);
+  /** A page of kit components inside the site's header: the header needs the user and the categories. */
+  private async userPage(res: ServerResponse, user: string | null | undefined, o: Omit<LayoutOpts, 'mode' | 'brand'>, body: string): Promise<void> {
+    const [me, open] = await Promise.all([user ? this.me(user) : null, this.openMarkets()]);
+    this.page(res, { ...o, user: me, categories: v.categoriesOf(open) }, body);
   }
 
   private async marketPage(res: ServerResponse, user: string | null | undefined, marketId: string, outcomeId: string | null, q: Flash): Promise<void> {
-    const [m, me, open] = await Promise.all([this.client.markets.get(marketId), user ? this.me(user) : null, this.openMarkets()]);
-    const orders = user ? await this.client.users.orders(user, marketId).catch(() => null) : null;
-    const body = v.market({ m, outcomeId: m.outcomes.some((o) => o.outcomeId === outcomeId || o.noOutcomeId === outcomeId) ? outcomeId : null, signedIn: !!user, orders: v.orderList(orders) });
-    this.page(res, { title: m.title, active: 'markets', user: me, categories: v.categoriesOf(open), ...q }, body);
+    const m = await this.client.markets.get(marketId);
+    const outcome = m.outcomes.some((o) => o.outcomeId === outcomeId || o.noOutcomeId === outcomeId) ? outcomeId : null;
+    return this.userPage(res, user, { title: m.title, active: 'markets', ...q }, v.market({ m, outcomeId: outcome }));
   }
 
-  /** The "your orders" box on the market page; the browser reloads it after an order. */
-  private async ordersFragment(res: ServerResponse, user: string | null | undefined, marketId: string): Promise<void> {
-    const orders = user ? await this.client.users.orders(user, marketId).catch(() => null) : null;
-    send(res, 200, v.ordersBox(marketId, !!user, v.orderList(orders)), undefined, this.headers());
-  }
-
-  private async portfolioPage(res: ServerResponse, user: string, q: Flash): Promise<void> {
-    const [me, positions, tx, open] = await Promise.all([
-      this.me(user),
-      this.client.users.positions(user, { status: 'all', limit: 100 }).catch(unavailable),
-      this.client.users.transactions(user, { limit: 50 }).catch(unavailable),
-      this.openMarkets(),
-    ]);
-    const list = v.positionList(positions);
-    const held = await this.marketsById(list.map((p) => p.marketId), open);
-    const body = v.portfolio({ me, positions: list, positionsError: v.errorOf(positions), held, prices: await this.pricesFor([...held.values()]), tx, all: held });
-    this.page(res, { title: 'Portfolio', active: 'portfolio', user: me, categories: v.categoriesOf(open), narrow: false, ...q }, body);
-  }
-
-  private async trade(req: Req, res: ServerResponse, user: string): Promise<void> {
-    const f = await readForm(req);
-    const back = `/markets/${encodeURIComponent(f.marketId ?? '')}`;
-    const amount = f.amount ?? '';
-    const result =
-      f.side === 'sell'
-        ? await this.client.trades.create({ externalUserId: user, marketId: f.marketId!, outcomeId: f.outcomeId!, side: 'sell', shares: Number(amount) })
-        : await this.client.trades.create({ externalUserId: user, marketId: f.marketId!, outcomeId: f.outcomeId!, side: 'buy', amountSats: wholeSats(amount) });
-    redirect(res, `${back}?msg=${encodeURIComponent(`Trade accepted: ${short(result)}`)}`);
-  }
-
-  private async order(req: Req, res: ServerResponse, user: string): Promise<void> {
-    const f = await readForm(req);
-    const num = (s: string | undefined) => (s ? Number(s) : undefined);
-    const result = await this.client.orders.create({
-      externalUserId: user,
-      marketId: f.marketId!,
-      outcomeId: f.outcomeId!,
-      side: f.side === 'sell' ? 'sell' : 'buy',
-      type: f.type === 'stop' ? 'stop' : 'limit',
-      shares: Number(f.shares),
-      price: num(f.price),
-      stopPrice: num(f.stopPrice),
-    });
-    redirect(res, `/markets/${encodeURIComponent(f.marketId ?? '')}?msg=${encodeURIComponent(`Order placed: ${short(result)}`)}`);
-  }
-
-  private async cancelOrder(req: Req, res: ServerResponse, user: string, orderId: string): Promise<void> {
-    const f = await readForm(req);
-    await this.client.orders.cancel(orderId, user);
-    redirect(res, f.marketId ? `/markets/${encodeURIComponent(f.marketId)}?msg=Order+cancelled` : '/portfolio?msg=Order+cancelled');
+  /** GET /predyx/me/transactions for the UI kit, for the logged-in user only. */
+  private async transactions(res: ServerResponse, user: string | null | undefined, url: URL): Promise<void> {
+    if (!user) return json(res, 401, { error: 'not_signed_in' });
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 25));
+    try {
+      json(res, 200, await this.client.users.transactions(user, { limit }));
+    } catch (err) {
+      if (err instanceof PredyxApiError) return json(res, err.status, { error: err.code ?? 'error', message: null });
+      json(res, 502, { error: 'upstream_unavailable' });
+    }
   }
 
   // ------------------------------------------------------------------ admin (the partner's back office)
@@ -359,38 +293,7 @@ export class DemoApp {
       const name = this.store.user(user)?.displayName ?? user.replace(/^demo-/, '');
       me = (await this.client.users.create({ externalUserId: user, displayName: name })) as Me;
     }
-    return { id: user, name: me.displayName || user.replace(/^demo-/, ''), availableSats: me.availableSats ?? null, raw: me };
-  }
-
-  /** Current prices of each market, by outcome id (yes and no sides). */
-  private async pricesFor(markets: Market[]): Promise<Map<string, Map<string, number>>> {
-    const out = new Map<string, Map<string, number>>();
-    await Promise.all(
-      markets.slice(0, 100).map(async (m) => {
-        try {
-          const p = (await this.client.markets.prices(m.marketId)) as { outcomes?: Array<{ outcomeId: string; price: number | null; noOutcomeId?: string; noPrice?: number | null }> };
-          const map = new Map<string, number>();
-          for (const o of p.outcomes ?? []) {
-            if (o.price !== null && o.price !== undefined) map.set(o.outcomeId, Number(o.price));
-            if (o.noOutcomeId && o.noPrice !== null && o.noPrice !== undefined) map.set(o.noOutcomeId, Number(o.noPrice));
-          }
-          out.set(m.marketId, map);
-        } catch {
-          out.set(m.marketId, new Map());
-        }
-      }),
-    );
-    return out;
-  }
-
-  /** Markets for the given ids: from the open list when there, else one `markets.get` each. */
-  private async marketsById(ids: string[], known: Market[]): Promise<Map<string, Market>> {
-    const out = new Map(known.filter((m) => ids.includes(m.marketId)).map((m) => [m.marketId, m] as const));
-    await Promise.all([...new Set(ids)].filter((id) => !out.has(id)).map(async (id) => {
-      const m = await this.client.markets.get(id).catch(() => null);
-      if (m) out.set(id, m);
-    }));
-    return out;
+    return { id: user, name: me.displayName || user.replace(/^demo-/, ''), raw: me };
   }
 
   // ------------------------------------------------------------------ plumbing
@@ -498,9 +401,6 @@ function wholeSats(s: string): string {
   return s.replace(/[,_\s]/g, '');
 }
 
-const cmpSats = (a: string, b: string) => (BigInt(a || '0') > BigInt(b || '0') ? 1 : BigInt(a || '0') < BigInt(b || '0') ? -1 : 0);
-
 /** For read-only panels: show why a call failed instead of failing the whole page. */
 const unavailable = (err: unknown) => ({ unavailable: err instanceof PredyxApiError ? `${err.status} ${err.code ?? ''}`.trim() : String((err as Error).message) });
 
-const short = (x: unknown) => JSON.stringify(x).slice(0, 220);

@@ -3,7 +3,7 @@ import type { PredyxClient } from '@predyx/partner-sdk';
 import type { DemoConfig } from '../src/config.ts';
 
 /**
- * Where the suite runs (06-test-plani.md §1):
+ * Where the suite runs (partner test plan §1):
  *   test - the SDK's in-memory bridge, no network (every CI run, anywhere);
  *   stub - the Docker bridge with the stub core (signatures, replay, rate limits, routing);
  *   full - a real bridge with real services (local full stack, the test environment).

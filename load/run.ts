@@ -1,7 +1,7 @@
 // npm run load
 // One partner's traffic through the SDK (every request really signed), at a target rate, with a
 // mix of reads, trades and money moves. Prints p50/p95/p99 per class and writes a JSON result
-// for the "Ölçümler" table in 06-test-plani.md.
+// for the measurements table in the partner test plan.
 //
 //   LOAD_RPS=50 LOAD_SECONDS=60 LOAD_USERS=20 LOAD_MIX=read:60,trade:30,money:10 npm run load
 //   LOAD_SCENARIO=LOAD-02 LOAD_OUT=results/load-02.json ...
@@ -18,7 +18,7 @@ import { createPredyx } from '../src/predyx.ts';
 type Cls = 'read' | 'trade' | 'money';
 
 const cfg = await loadConfig();
-if (cfg.deployEnv === 'prod') throw new Error('load tests never run against prod (06-test-plani.md §1)');
+if (cfg.deployEnv === 'prod') throw new Error('load tests never run against prod (partner test plan §1)');
 const env = process.env;
 const rps = Number(env.LOAD_RPS ?? 20);
 const seconds = Number(env.LOAD_SECONDS ?? 30);
