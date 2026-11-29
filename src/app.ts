@@ -69,11 +69,8 @@ export class DemoApp {
 
     if (path === '/health') return json(res, 200, { ok: true, mode: this.cfg.mode, events: { cursor: this.store.eventCursor, lastError: this.events.lastError } });
     if (path === '/webhooks/predyx' && method === 'POST') return this.webhook(req, res);
-    // Routes the SDK handler does not have yet, for the UI kit: the user's transactions, a
-    // market's recent trades, and live account / market events.
-    if (path === '/predyx/me/transactions' && method === 'GET') return this.transactions(res, user, url);
-    const tr = /^\/predyx\/markets\/([0-9a-f-]{36})\/trades$/i.exec(path);
-    if (tr && method === 'GET') return this.marketTrades(res, tr[1]!, url);
+    // The one UI kit route the SDK handler does not have: live account / market events.
+    // (Recent trades and the user's transactions come from the handler, which hides user ids.)
     if (path === '/predyx/events' && method === 'GET') return this.eventsStream(req, res, user);
     if (path.startsWith('/predyx/')) return this.uiKit(req, res, () => json(res, 404, { error: 'not_found' }));
     if (path.startsWith('/assets/') && method === 'GET') return this.asset(res, path);
@@ -143,29 +140,6 @@ export class DemoApp {
     const m = await this.client.markets.get(marketId);
     const outcome = m.outcomes.some((o) => o.outcomeId === outcomeId || o.noOutcomeId === outcomeId) ? outcomeId : null;
     return this.userPage(res, user, { title: m.title, active: 'markets', ...q }, v.market({ m, outcomeId: outcome }));
-  }
-
-  /** GET /predyx/markets/:id/trades for the UI kit: a market's recent public trades. */
-  private async marketTrades(res: ServerResponse, marketId: string, url: URL): Promise<void> {
-    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 30));
-    try {
-      json(res, 200, await this.client.markets.trades(marketId, { limit }));
-    } catch (err) {
-      if (err instanceof PredyxApiError) return json(res, err.status, { error: err.code ?? 'error', message: null });
-      json(res, 502, { error: 'upstream_unavailable' });
-    }
-  }
-
-  /** GET /predyx/me/transactions for the UI kit, for the logged-in user only. */
-  private async transactions(res: ServerResponse, user: string | null | undefined, url: URL): Promise<void> {
-    if (!user) return json(res, 401, { error: 'not_signed_in' });
-    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 25));
-    try {
-      json(res, 200, await this.client.users.transactions(user, { limit }));
-    } catch (err) {
-      if (err instanceof PredyxApiError) return json(res, err.status, { error: err.code ?? 'error', message: null });
-      json(res, 502, { error: 'upstream_unavailable' });
-    }
   }
 
   // ------------------------------------------------------------------ admin (the partner's back office)
