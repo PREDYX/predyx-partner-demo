@@ -13,7 +13,7 @@ class y extends Error {
     return this.status === 0 || this.status === 502 || this.status === 503 || this.status === 504 || this.status === 429;
   }
 }
-function at() {
+function rt() {
   const n = globalThis.crypto;
   if (n?.randomUUID) return `kit-${n.randomUUID()}`;
   const t = new Uint8Array(16);
@@ -21,18 +21,27 @@ function at() {
   else for (let e = 0; e < t.length; e++) t[e] = Math.floor(Math.random() * 256);
   return `kit-${Array.from(t, (e) => e.toString(16).padStart(2, "0")).join("")}`;
 }
-const M = encodeURIComponent;
+const A = encodeURIComponent;
 function At(n, t, e) {
-  const s = n.replace(/\/+$/, ""), i = e ? Object.entries(e).filter(([, r]) => r != null && r !== "").map(([r, a]) => `${M(r)}=${M(String(a))}`).join("&") : "";
+  const s = n.replace(/\/+$/, ""), i = e ? Object.entries(e).filter(([, r]) => r != null && r !== "").map(([r, a]) => `${A(r)}=${A(String(a))}`).join("&") : "";
   return `${s}${t.startsWith("/") ? t : `/${t}`}${i ? `?${i}` : ""}`;
 }
-class lt {
+class nt {
   constructor(t = {}) {
-    this.inflight = /* @__PURE__ */ new Map(), this.markets = (e = {}) => this.get("/markets", { status: e.status, limit: e.limit, cursor: e.cursor ?? void 0 }), this.market = (e) => this.get(`/markets/${M(e)}`), this.prices = (e) => this.get(`/markets/${M(e)}/prices`), this.chart = (e, s) => this.get(`/markets/${M(e)}/chart`, { period: s }), this.orderbook = (e, s) => this.get(`/markets/${M(e)}/orderbook`, { outcomeId: s }), this.trades = (e, s = 30) => this.get(`/markets/${M(e)}/trades`, { limit: s }), this.me = () => this.get("/me"), this.positions = (e = {}) => this.get("/me/positions", e), this.orders = (e) => this.get("/me/orders", { marketId: e }), this.trade = (e, s = at()) => this.send("POST", "/trades", e, s), this.order = (e, s = at()) => this.send("POST", "/orders", e, s), this.transactions = (e = {}) => this.get("/me/transactions", { limit: e.limit, cursor: e.cursor ?? void 0 }), this.cancel = (e) => this.send("DELETE", `/orders/${M(e)}`, void 0, at()), this.o = t, this.baseUrl = t.baseUrl ?? "/predyx";
+    this.inflight = /* @__PURE__ */ new Map(), this.markets = (e = {}) => this.get("/markets", {
+      status: e.status,
+      sort: e.sort,
+      category: e.category,
+      type: e.type,
+      pricing: e.pricing,
+      q: e.q?.trim() || void 0,
+      limit: e.limit,
+      cursor: e.cursor ?? void 0
+    }), this.pricesMany = (e) => this.get("/prices", { marketIds: e.slice(0, 50).join(",") }), this.categories = () => this.get("/categories"), this.quote = (e, s) => this.get(`/markets/${A(e)}/quote`, { outcomeId: s.outcomeId, side: s.side, amountSats: s.amountSats, shares: s.shares }), this.market = (e) => this.get(`/markets/${A(e)}`), this.prices = (e) => this.get(`/markets/${A(e)}/prices`), this.chart = (e, s) => this.get(`/markets/${A(e)}/chart`, { period: s }), this.orderbook = (e, s) => this.get(`/markets/${A(e)}/orderbook`, { outcomeId: s }), this.trades = (e, s = 30) => this.get(`/markets/${A(e)}/trades`, { limit: s }), this.me = () => this.get("/me"), this.positions = (e = {}) => this.get("/me/positions", e), this.orders = (e) => this.get("/me/orders", { marketId: e }), this.trade = (e, s = rt()) => this.send("POST", "/trades", e, s), this.order = (e, s = rt()) => this.send("POST", "/orders", e, s), this.transactions = (e = {}) => this.get("/me/transactions", { limit: e.limit, cursor: e.cursor ?? void 0 }), this.cancel = (e) => this.send("DELETE", `/orders/${A(e)}`, void 0, rt()), this.o = t, this.baseUrl = t.baseUrl ?? "/predyx";
   }
   /** The same settings against another route (an element's own `base-url`). */
   withBaseUrl(t) {
-    return new lt({ ...this.o, baseUrl: t });
+    return new nt({ ...this.o, baseUrl: t });
   }
   // ------------------------------------------------------------------ plumbing
   /** GET; identical calls running at the same time share one request. */
@@ -347,6 +356,18 @@ const Ct = {
   "trade.toWin": "To win",
   "trade.roi": "Return if it wins",
   "trade.avgPrice": "Average price",
+  "trade.amountSell": "Amount to receive ({unit})",
+  "trade.amountOrder": "Order amount ({unit})",
+  "trade.youReceive": "You receive",
+  "trade.sharesToSell": "Shares sold",
+  "trade.total": "Total",
+  "trade.priceImpact": "Price impact",
+  "trade.canReceive": "Your position pays up to {amount} now",
+  "trade.v.sellMax": "Your position pays at most {amount} now.",
+  "trade.v.tick": "Use whole cents from 1 to 99.",
+  "trade.v.orderMin": "The amount is less than one share at this price.",
+  "trade.v.locked": "Not enough balance: this order locks {amount} (price, 1% margin and fee).",
+  "trade.quoteFailed": "No estimate right now.",
   "trade.quick": "Add {amount}",
   "trade.all": "All",
   "trade.receipt.title": "Order filled",
@@ -379,7 +400,7 @@ const Ct = {
   "notify.orderPlaced": "Order placed",
   "notify.orderCancelled": "Order cancelled"
 };
-class oe {
+class le {
   constructor(t = {}) {
     this.dicts = { en: { ...Ct } };
     for (const [e, s] of Object.entries(t)) this.dicts[e] = { ...this.dicts[e] ?? {}, ...s };
@@ -396,7 +417,7 @@ class oe {
     return s ? i.replace(/\{(\w+)\}/g, (r, a) => a in s ? String(s[a]) : r) : i;
   }
 }
-class ne {
+class de {
   constructor(t, e) {
     this.source = null, this.listeners = /* @__PURE__ */ new Set(), this.url = t;
     const s = globalThis.EventSource;
@@ -434,15 +455,15 @@ class ne {
     });
   }
 }
-const H = (n) => typeof n.data.externalUserId == "string", O = (n) => n.type.startsWith("market.") && typeof n.data.marketId == "string" ? n.data.marketId : null, le = "https://stream.predyx.com", Mt = /^pub_[0-9a-f]{24}$/, de = /^[0-9a-f-]{36}$/i;
-class ce {
+const z = (n) => typeof n.data.externalUserId == "string", P = (n) => n.type.startsWith("market.") && typeof n.data.marketId == "string" ? n.data.marketId : null, ce = "https://stream.predyx.com", Pt = /^pub_[0-9a-f]{24}$/, Ot = /^[0-9a-f-]{36}$/i, et = 50, he = 25;
+class ue {
   constructor(t, e = {}) {
-    this.api = t, this.o = e, this.subs = /* @__PURE__ */ new Map(), this.socket = null, this.modeListeners = /* @__PURE__ */ new Set(), this.onVisibility = () => {
-      if (typeof document < "u" && !document.hidden) for (const s of this.subs.keys()) this.schedulePoll(s, 0);
-    }, this.currentMode = this.idleMode, e.publishableKey && !Mt.test(e.publishableKey) && console.warn("[predyx] publishableKey should look like pub_ followed by 24 hex characters"), typeof document < "u" && document.addEventListener("visibilitychange", this.onVisibility);
+    this.api = t, this.o = e, this.subs = /* @__PURE__ */ new Map(), this.last = /* @__PURE__ */ new Map(), this.waiting = /* @__PURE__ */ new Map(), this.batchTimer = null, this.pollTimer = null, this.socket = null, this.allLive = !1, this.modeListeners = /* @__PURE__ */ new Set(), this.onVisibility = () => {
+      typeof document < "u" && !document.hidden && this.schedulePoll(0);
+    }, this.currentMode = this.idleMode, e.publishableKey && !Pt.test(e.publishableKey) && console.warn("[predyx] publishableKey should look like pub_ followed by 24 hex characters"), typeof document < "u" && document.addEventListener("visibilitychange", this.onVisibility);
   }
   get canStream() {
-    return !!this.o.io && !!this.o.publishableKey && Mt.test(this.o.publishableKey);
+    return !!this.o.io && !!this.o.publishableKey && Pt.test(this.o.publishableKey);
   }
   get mode() {
     return this.currentMode;
@@ -450,26 +471,89 @@ class ce {
   onMode(t) {
     return this.modeListeners.add(t), () => this.modeListeners.delete(t);
   }
-  /** Price snapshots for one market; returns an unsubscribe function. */
+  /** The last price seen for a market (bulk read or stream), if any. */
+  peek(t) {
+    return this.last.get(t)?.prices ?? null;
+  }
+  /**
+   * A market's current prices: from the feed when it is followed live or was read a moment ago,
+   * otherwise in the next bulk request together with every other market asked for meanwhile.
+   */
+  get(t) {
+    if (!Ot.test(t)) return Promise.reject(new Error("invalid market id"));
+    const e = this.last.get(t), s = e && (this.isLive(t) || Date.now() - e.at < (this.o.cacheMs ?? 5e3));
+    return e && s ? Promise.resolve(e.prices) : new Promise((i, r) => {
+      const a = this.waiting.get(t) ?? [];
+      a.push({ resolve: i, reject: r }), this.waiting.set(t, a), this.batchTimer || (this.batchTimer = setTimeout(() => {
+        this.flushWaiting();
+      }, he));
+    });
+  }
+  /** Prices read elsewhere (e.g. a page of markets): shared with every element. */
+  seed(t) {
+    for (const e of t) this.deliver(e, !1);
+  }
+  /**
+   * Follow a market's prices; returns an unsubscribe function. `onTrade` / `onBook` also join the
+   * market's own room (only the market page needs those).
+   */
   subscribe(t, e, s = {}) {
-    if (!de.test(t)) return () => {
+    if (!Ot.test(t)) return () => {
     };
     let i = this.subs.get(t);
-    const r = !i;
-    return i || (i = { prices: /* @__PURE__ */ new Set(), trades: /* @__PURE__ */ new Set(), book: /* @__PURE__ */ new Set(), live: !1, timer: null }, this.subs.set(t, i)), i.prices.add(e), s.onTrade && i.trades.add(s.onTrade), s.onBook && i.book.add(s.onBook), r && (this.canStream && (this.ensureSocket(), this.socket?.connected && this.join(t)), this.schedulePoll(t, this.o.pollMs ?? 1e4)), () => {
+    i || (i = { prices: /* @__PURE__ */ new Set(), trades: /* @__PURE__ */ new Set(), book: /* @__PURE__ */ new Set(), joined: !1 }, this.subs.set(t, i)), i.prices.add(e), s.onTrade && i.trades.add(s.onTrade), s.onBook && i.book.add(s.onBook);
+    const r = this.last.get(t);
+    return r ? e(r.prices) : this.get(t).catch(() => {
+    }), this.canStream && (this.ensureSocket(), this.socket?.connected && this.needsRoom(i) && !i.joined && this.join(t)), this.schedulePoll(this.o.pollMs ?? 1e4), () => {
       const a = this.subs.get(t);
-      a && (a.prices.delete(e), s.onTrade && a.trades.delete(s.onTrade), s.onBook && a.book.delete(s.onBook), a.prices.size === 0 && a.trades.size === 0 && a.book.size === 0 && (a.timer && clearTimeout(a.timer), this.subs.delete(t), a.live && this.socket?.emit("unsubscribe", { marketId: t }), this.subs.size === 0 && this.closeSocket()));
+      a && (a.prices.delete(e), s.onTrade && a.trades.delete(s.onTrade), s.onBook && a.book.delete(s.onBook), a.joined && !this.needsRoom(a) && (a.joined = !1, this.socket?.emit("unsubscribe", { marketId: t })), a.prices.size === 0 && a.trades.size === 0 && a.book.size === 0 && (this.subs.delete(t), this.subs.size === 0 && this.closeSocket()));
     };
   }
   /** Stops everything (tests, page teardown). */
   close() {
-    for (const t of this.subs.values()) t.timer && clearTimeout(t.timer);
-    this.subs.clear(), this.closeSocket(), typeof document < "u" && document.removeEventListener("visibilitychange", this.onVisibility);
+    this.pollTimer && clearTimeout(this.pollTimer), this.batchTimer && clearTimeout(this.batchTimer), this.pollTimer = this.batchTimer = null, this.subs.clear(), this.closeSocket(), typeof document < "u" && document.removeEventListener("visibilitychange", this.onVisibility);
+  }
+  isLive(t) {
+    return this.allLive || !!this.subs.get(t)?.joined;
+  }
+  needsRoom(t) {
+    return t.trades.size > 0 || t.book.size > 0;
+  }
+  deliver(t, e) {
+    if (!t?.marketId) return;
+    const s = this.last.get(t.marketId)?.prices, i = e && s ? pe(t, s) : t;
+    if (this.last.set(t.marketId, { prices: i, at: Date.now() }), this.last.size > 2e3) {
+      const a = Date.now() - 6e4;
+      for (const [l, d] of this.last) d.at < a && !this.subs.has(l) && this.last.delete(l);
+    }
+    this.subs.get(t.marketId)?.prices.forEach((a) => a(i));
+    const r = this.waiting.get(t.marketId);
+    r && (this.waiting.delete(t.marketId), r.forEach((a) => a.resolve(i)));
+  }
+  async flushWaiting() {
+    this.batchTimer = null;
+    const t = [...this.waiting.keys()];
+    for (let e = 0; e < t.length; e += et) {
+      const s = t.slice(e, e + et);
+      try {
+        const { prices: i } = await this.api.pricesMany(s);
+        for (const r of i) this.deliver(r, !1);
+        for (const r of s) {
+          const a = this.waiting.get(r);
+          a && (this.waiting.delete(r), a.forEach((l) => l.reject(new Error("not found"))));
+        }
+      } catch (i) {
+        for (const r of s) {
+          const a = this.waiting.get(r);
+          this.waiting.delete(r), a?.forEach((l) => l.reject(i));
+        }
+      }
+    }
   }
   // ------------------------------------------------------------------ socket
   ensureSocket() {
     if (this.socket || !this.o.io || !this.o.publishableKey) return;
-    const t = (this.o.url || le).replace(/\/+$/, ""), e = this.o.io(`${t}/partner`, {
+    const t = (this.o.url || ce).replace(/\/+$/, ""), e = this.o.io(`${t}/partner`, {
       path: "/v1/stream/",
       transports: ["websocket"],
       query: { key: this.o.publishableKey },
@@ -478,12 +562,19 @@ class ce {
       reconnectionDelayMax: 3e4
     });
     this.socket = e, e.on("connect", () => {
-      for (const i of this.subs.keys()) this.join(i);
-    }), e.on("price", (i) => this.subs.get(i?.marketId)?.prices.forEach((r) => r(i))), e.on("trade", (i) => this.subs.get(i?.marketId)?.trades.forEach((r) => r(i))), e.on("book", (i) => this.subs.get(i?.marketId)?.book.forEach((r) => r(i)));
+      e.emit("subscribe", { all: !0 }, (i) => {
+        if (this.socket !== e || !i?.ok) return;
+        this.allLive = !0, this.setMode("live");
+        const r = [...this.subs.keys()];
+        if (r.length) for (const a of r) this.get(a).catch(() => {
+        });
+      });
+      for (const [i, r] of this.subs) this.needsRoom(r) && this.join(i);
+    }), e.on("price", (i) => this.deliver(i, !0)), e.on("trade", (i) => this.subs.get(i?.marketId)?.trades.forEach((r) => r(i))), e.on("book", (i) => this.subs.get(i?.marketId)?.book.forEach((r) => r(i)));
     const s = () => {
-      for (const [i, r] of this.subs)
-        r.live && (r.live = !1, this.schedulePoll(i, 0));
-      this.setMode("polling");
+      this.allLive = !1;
+      for (const i of this.subs.values()) i.joined = !1;
+      this.setMode("polling"), this.schedulePoll(0);
     };
     e.on("disconnect", (i) => {
       s(), i === "io server disconnect" && setTimeout(() => this.socket === e && e.connect?.(), 2e3);
@@ -493,14 +584,14 @@ class ce {
     const e = this.socket;
     e && e.emit("subscribe", { marketId: t }, (s) => {
       const i = this.subs.get(t);
-      i && s?.ok && (i.live = !0, i.timer && clearTimeout(i.timer), i.timer = null, s.prices && i.prices.forEach((r) => r(s.prices)), this.setMode("live"));
+      i && s?.ok && (i.joined = !0, s.prices && this.deliver(s.prices, !1), this.setMode("live"));
     });
   }
   closeSocket() {
     const t = this.socket;
-    this.socket = null, t?.disconnect(), this.setMode(this.idleMode);
+    this.socket = null, this.allLive = !1, t?.disconnect(), this.setMode(this.idleMode);
   }
-  /** Mode while no market is live on the socket. */
+  /** Mode while nothing is live on the socket. */
   get idleMode() {
     return this.canStream || (this.o.pollMs ?? 1e4) > 0 ? "polling" : "off";
   }
@@ -508,40 +599,62 @@ class ce {
     t !== this.currentMode && (this.currentMode = t, this.modeListeners.forEach((e) => e(t)));
   }
   // ------------------------------------------------------------------ polling
-  schedulePoll(t, e) {
-    const s = this.o.pollMs ?? 1e4, i = this.subs.get(t);
-    !i || i.live || s <= 0 || (i.timer && clearTimeout(i.timer), i.timer = setTimeout(async () => {
-      const r = this.subs.get(t);
-      if (!(!r || r.live)) {
-        if (typeof document > "u" || !document.hidden)
-          try {
-            const a = await this.api.prices(t), l = this.subs.get(t);
-            l && !l.live && l.prices.forEach((d) => d(a));
-          } catch {
-          }
-        this.schedulePoll(t, s);
+  /** One timer for every followed market that is not live: polled together in bulk. */
+  schedulePoll(t) {
+    const e = this.o.pollMs ?? 1e4;
+    if (!(e <= 0)) {
+      if (this.pollTimer) {
+        if (t > 0) return;
+        clearTimeout(this.pollTimer);
       }
-    }, e));
+      this.pollTimer = setTimeout(async () => {
+        this.pollTimer = null;
+        const s = [...this.subs.keys()].filter((i) => !this.isLive(i));
+        if (s.length) {
+          if (typeof document > "u" || !document.hidden)
+            for (let i = 0; i < s.length; i += et)
+              try {
+                const { prices: r } = await this.api.pricesMany(s.slice(i, i + et));
+                for (const a of r) this.isLive(a.marketId) || this.deliver(a, !1);
+              } catch {
+              }
+          this.schedulePoll(e);
+        }
+      }, t);
+    }
   }
 }
-const Vt = 12, he = 8;
-function it(n, t) {
-  const e = typeof n == "number" ? pe(n) : n.trim(), s = /^(\d{1,18})(?:\.(\d{1,18}))?$/.exec(e);
+function pe(n, t) {
+  const e = new Map(t.outcomes.map((s) => [s.outcomeId, s]));
+  return {
+    ...t,
+    ...n,
+    volumeSats: n.volumeSats ?? t.volumeSats,
+    traderCount: n.traderCount ?? t.traderCount,
+    outcomes: n.outcomes.map((s) => {
+      const i = e.get(s.outcomeId);
+      return i ? { change1h: i.change1h, change1d: i.change1d, high1d: i.high1d, low1d: i.low1d, ...s } : s;
+    })
+  };
+}
+const Qt = 12, me = 8;
+function st(n, t) {
+  const e = typeof n == "number" ? fe(n) : n.trim(), s = /^(\d{1,18})(?:\.(\d{1,18}))?$/.exec(e);
   if (!s) throw new Error(`${t} must be a non-negative decimal`);
   const i = s[2] ?? "";
   return { n: BigInt(s[1] + i), scale: i.length };
 }
-function pe(n) {
+function fe(n) {
   if (!Number.isFinite(n) || n < 0) throw new Error("rate must be a non-negative finite number");
-  return n.toFixed(Vt).replace(/\.?0+$/, "");
+  return n.toFixed(Qt).replace(/\.?0+$/, "");
 }
-function ut(n, t, e) {
+function mt(n, t, e) {
   let s = n, i = t;
   i > e && (s = s / 10n ** BigInt(i - e), i = e);
   const r = s.toString().padStart(i + 1, "0"), a = r.slice(0, r.length - i), l = i ? r.slice(r.length - i).replace(/0+$/, "") : "";
   return l ? `${a}.${l}` : a;
 }
-class ue {
+class ge {
   code;
   decimals;
   source;
@@ -560,35 +673,35 @@ class ue {
   }
   /** A user amount in the unit -> whole sats (rounded down) and the `display` record for the call. */
   async toSats(t) {
-    const e = await this.rate(), s = it(t, "amount"), i = it(e, "rate");
-    return { amountSats: (s.n * i.n / 10n ** BigInt(s.scale + i.scale)).toString(), display: { unit: this.code, amount: ut(s.n, s.scale, he), satsPerUnit: e } };
+    const e = await this.rate(), s = st(t, "amount"), i = st(e, "rate");
+    return { amountSats: (s.n * i.n / 10n ** BigInt(s.scale + i.scale)).toString(), display: { unit: this.code, amount: mt(s.n, s.scale, me), satsPerUnit: e } };
   }
   /** Sats -> the unit, rounded down to the unit's decimals. */
   async fromSats(t) {
-    const e = await this.rate(), s = BigInt(typeof t == "number" ? Math.trunc(t) : t), i = it(e, "rate"), r = s * 10n ** BigInt(i.scale + this.decimals) / i.n;
-    return ut(r, this.decimals, this.decimals);
+    const e = await this.rate(), s = BigInt(typeof t == "number" ? Math.trunc(t) : t), i = st(e, "rate"), r = s * 10n ** BigInt(i.scale + this.decimals) / i.n;
+    return mt(r, this.decimals, this.decimals);
   }
   checkRate(t) {
-    const e = it(t, "satsPerUnit");
+    const e = st(t, "satsPerUnit");
     if (e.n === 0n) throw new Error("satsPerUnit must be positive");
-    return ut(e.n, e.scale, Vt);
+    return mt(e.n, e.scale, Qt);
   }
 }
-const bt = 1n, me = /^(-)?(\d+)(?:\.(\d+))?$/;
-function ot(n) {
-  const t = me.exec(n.trim());
+const be = 1n, ve = /^(-)?(\d+)(?:\.(\d+))?$/;
+function at(n) {
+  const t = ve.exec(n.trim());
   if (!t) throw new Error(`not a decimal: ${n}`);
   const e = t[3] ?? "", s = BigInt((t[2] ?? "0") + e);
   return { n: t[1] ? -s : s, scale: e.length };
 }
-function Kt(n, t) {
+function Yt(n, t) {
   const e = n < 0n, s = (e ? -n : n).toString().padStart(t + 1, "0"), i = s.slice(0, s.length - t), r = t ? `.${s.slice(s.length - t)}` : "";
   return `${e ? "-" : ""}${i}${r}`;
 }
-class C {
+class kt {
   constructor(t = {}) {
     const e = (t.code ?? "SAT").toUpperCase();
-    this.isSats = e === "SAT" || e === "SATS", this.code = this.isSats ? "SAT" : e, this.du = new ue({
+    this.isSats = e === "SAT" || e === "SATS", this.code = this.isSats ? "SAT" : e, this.du = new ge({
       code: this.code,
       decimals: this.isSats ? 0 : t.decimals,
       satsPerUnit: this.isSats ? 1 : t.satsPerUnit ?? 1,
@@ -618,8 +731,8 @@ class C {
     const e = typeof t == "bigint" ? t : BigInt(typeof t == "number" ? Math.trunc(t) : t);
     if (this.isSats) return e.toString();
     if (this.rateStr === null) throw new Error("unit rate not loaded: call refresh() first");
-    const s = ot(this.rateStr), i = e < 0n, r = (i ? -e : e) * 10n ** BigInt(s.scale + this.decimals) / s.n;
-    return Kt(i ? -r : r, this.decimals);
+    const s = at(this.rateStr), i = e < 0n, r = (i ? -e : e) * 10n ** BigInt(s.scale + this.decimals) / s.n;
+    return Yt(i ? -r : r, this.decimals);
   }
   /**
    * Same rule as toSats, synchronous, for live form validation and estimates. Null if the input
@@ -628,7 +741,7 @@ class C {
   toSatsSync(t) {
     const e = t.trim();
     if (!/^\d+(\.\d+)?$/.test(e) || this.rateStr === null) return null;
-    const s = ot(e), i = ot(this.rateStr);
+    const s = at(e), i = at(this.rateStr);
     return s.n * i.n / 10n ** BigInt(s.scale + i.scale);
   }
   /** A user's amount in the unit -> whole sats (rounded down), via the SDK. */
@@ -642,69 +755,69 @@ class C {
    * limit buy, value of a position, payout if the outcome wins (price 1).
    */
   static sharesValueSats(t, e = 1) {
-    return !Number.isFinite(t) || !Number.isFinite(e) || t <= 0 || e <= 0 ? 0n : BigInt(Math.round(t * 1e6)) * BigInt(Math.round(e * 1e6)) * bt / 1000000000000n;
+    return !Number.isFinite(t) || !Number.isFinite(e) || t <= 0 || e <= 0 ? 0n : BigInt(Math.round(t * 1e6)) * BigInt(Math.round(e * 1e6)) * be / 1000000000000n;
   }
 }
-let N = {}, A = null, fe = 0;
+let L = {}, E = null, ye = 0;
 const vt = /* @__PURE__ */ new Set();
-function ge() {
+function $e() {
   return (typeof document < "u" ? document.documentElement.lang : "") || "en";
 }
-function Yt(n, t) {
-  const e = n.api instanceof lt ? n.api : new lt({ ...n.api ?? {}, baseUrl: n.baseUrl ?? n.api?.baseUrl });
+function Jt(n, t) {
+  const e = n.api instanceof nt ? n.api : new nt({ ...n.api ?? {}, baseUrl: n.baseUrl ?? n.api?.baseUrl });
   return t?.feed.close(), t?.events.close(), {
     api: e,
-    unit: new C(n.unit),
-    i18n: new oe(n.strings),
-    feed: new ce(e, n.stream),
-    locale: n.locale ?? ge(),
+    unit: new kt(n.unit),
+    i18n: new le(n.strings),
+    feed: new ue(e, n.stream),
+    locale: n.locale ?? $e(),
     theme: n.theme ?? null,
     minTradeSats: BigInt(Math.max(1, Math.floor(n.minTradeSats ?? 100))),
     priceFormat: n.priceFormat === "cents" ? "cents" : "percent",
-    events: new ne(n.events === !0 ? `${e.baseUrl.replace(/\/+$/, "")}/events` : n.events && typeof n.events == "object" ? n.events.url : null),
-    version: ++fe
+    events: new de(n.events === !0 ? `${e.baseUrl.replace(/\/+$/, "")}/events` : n.events && typeof n.events == "object" ? n.events.url : null),
+    version: ++ye
   };
 }
-function be(n) {
-  return N = {
-    ...N,
+function ke(n) {
+  return L = {
+    ...L,
     ...n,
-    strings: n.strings ? { ...N.strings ?? {}, ...n.strings } : N.strings
-  }, A = Yt(N, A), vt.forEach((t) => t(A)), A;
+    strings: n.strings ? { ...L.strings ?? {}, ...n.strings } : L.strings
+  }, E = Jt(L, E), vt.forEach((t) => t(E)), E;
 }
-function Pt() {
-  return A || (A = Yt(N, null)), A;
+function Lt() {
+  return E || (E = Jt(L, null)), E;
 }
-function ve(n) {
+function xe(n) {
   return vt.add(n), () => vt.delete(n);
 }
-function ys() {
-  A?.feed.close(), A?.events.close(), N = {}, A = null;
+function Is() {
+  E?.feed.close(), E?.events.close(), L = {}, E = null;
 }
-const Ot = /* @__PURE__ */ new Map();
-function V(n, t = {}) {
+const Nt = /* @__PURE__ */ new Map();
+function j(n, t = {}) {
   const e = `${n}|${JSON.stringify(t)}`;
-  let s = Ot.get(e);
-  return s || (s = new Intl.NumberFormat(n, t), Ot.set(e, s)), s;
+  let s = Nt.get(e);
+  return s || (s = new Intl.NumberFormat(n, t), Nt.set(e, s)), s;
 }
-function ye(n) {
-  return V(n).formatToParts(1.5).find((t) => t.type === "decimal")?.value ?? ".";
+function we(n) {
+  return j(n).formatToParts(1.5).find((t) => t.type === "decimal")?.value ?? ".";
 }
-function $e(n, t, e = {}) {
-  const { n: s, scale: i } = ot(n), r = e.maxDecimals ?? i;
+function Se(n, t, e = {}) {
+  const { n: s, scale: i } = at(n), r = e.maxDecimals ?? i;
   let a = s, l = i;
   l > r && (a = a / 10n ** BigInt(l - r), l = r);
-  const d = Kt(a, l), c = d.startsWith("-"), [u = "0", m = ""] = (c ? d.slice(1) : d).split(".");
+  const d = Yt(a, l), c = d.startsWith("-"), [u = "0", m = ""] = (c ? d.slice(1) : d).split(".");
   let f = m.replace(/0+$/, "");
   const p = e.minDecimals ?? 0;
   f.length < p && (f = f.padEnd(p, "0"));
-  const v = V(t).format(BigInt(u)), g = /^0*$/.test(u) && /^0*$/.test(f);
-  return `${c && !g ? "−" : ""}${v}${f ? ye(t) + f : ""}`;
+  const v = j(t).format(BigInt(u)), g = /^0*$/.test(u) && /^0*$/.test(f);
+  return `${c && !g ? "−" : ""}${v}${f ? we(t) + f : ""}`;
 }
-function ke(n, t, e, s = {}) {
+function Ie(n, t, e, s = {}) {
   const i = t.fromSats(n);
   let r;
-  s.compact && Math.abs(Number(i)) >= 1e4 ? r = V(e, { notation: "compact", maximumFractionDigits: 1 }).format(Number(i)) : r = $e(i, e, { minDecimals: t.decimals, maxDecimals: t.decimals });
+  s.compact && Math.abs(Number(i)) >= 1e4 ? r = j(e, { notation: "compact", maximumFractionDigits: 1 }).format(Number(i)) : r = Se(i, e, { minDecimals: t.decimals, maxDecimals: t.decimals });
   const a = s.signed && /[1-9]/.test(i) && !i.startsWith("-") ? "+" : "";
   if (t.isSats) return `${a}${r} ${s.satsLabel ?? "sats"}`;
   const l = t.symbol ?? t.code;
@@ -717,30 +830,30 @@ function ke(n, t, e, s = {}) {
 function yt(n, t, e = "percent") {
   if (n == null || !Number.isFinite(n)) return "—";
   const s = n * 100, i = s > 0 && s < 1 || s > 99 && s < 100 ? 1 : 0;
-  return e === "cents" ? `${V(t, { minimumFractionDigits: 0, maximumFractionDigits: i }).format(s)}¢` : V(t, { style: "percent", minimumFractionDigits: 0, maximumFractionDigits: i }).format(n);
+  return e === "cents" ? `${j(t, { minimumFractionDigits: 0, maximumFractionDigits: i }).format(s)}¢` : j(t, { style: "percent", minimumFractionDigits: 0, maximumFractionDigits: i }).format(n);
 }
-function xe(n, t) {
-  return n == null || !Number.isFinite(n) ? "—" : V(t, { maximumFractionDigits: 2 }).format(n);
+function Te(n, t) {
+  return n == null || !Number.isFinite(n) ? "—" : j(t, { maximumFractionDigits: 2 }).format(n);
 }
-function we(n, t, e = !1) {
+function Me(n, t, e = !1) {
   if (!n) return "—";
   const s = new Date(n);
   return Number.isNaN(s.getTime()) ? "—" : new Intl.DateTimeFormat(t, e ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }).format(s);
 }
-function Se(n, t, e = Date.now()) {
+function _e(n, t, e = Date.now()) {
   if (!n) return "—";
   const s = new Date(n).getTime();
   if (Number.isNaN(s)) return "—";
   const i = (s - e) / 1e3, r = new Intl.RelativeTimeFormat(t, { numeric: "auto" }), a = Math.abs(i);
   return a < 3600 ? r.format(Math.round(i / 60), "minute") : a < 86400 ? r.format(Math.round(i / 3600), "hour") : a < 86400 * 45 ? r.format(Math.round(i / 86400), "day") : a < 86400 * 365 ? r.format(Math.round(i / (86400 * 30)), "month") : r.format(Math.round(i / (86400 * 365)), "year");
 }
-function R(n) {
+function Ts(n) {
   const t = n.trim().replace(",", ".");
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;
   const e = Number(t) / 100;
   return e > 0 && e < 1 ? Math.round(e * 1e4) / 1e4 : null;
 }
-const Ie = {
+const Ee = {
   primary: "--predyx-color-primary",
   onPrimary: "--predyx-color-on-primary",
   background: "--predyx-color-bg",
@@ -759,7 +872,7 @@ const Ie = {
   fontSize: "--predyx-font-size",
   space: "--predyx-space"
 };
-function Jt(n) {
+function Zt(n) {
   if (!n) return null;
   const t = n.trim();
   if (t === "light" || t === "dark" || t === "auto") return t;
@@ -772,33 +885,33 @@ function Jt(n) {
     }
   return null;
 }
-const Lt = /^[#(),.%\w\s"'-]{1,200}$/;
-function _e(n) {
+const Ut = /^[#(),.%\w\s"'-]{1,200}$/;
+function Ae(n) {
   const t = {};
-  for (const [e, s] of Object.entries(Ie)) {
+  for (const [e, s] of Object.entries(Ee)) {
     const i = n[e];
-    typeof i == "string" && Lt.test(i) && !/url\s*\(/i.test(i) && (t[s] = i);
+    typeof i == "string" && Ut.test(i) && !/url\s*\(/i.test(i) && (t[s] = i);
   }
   return (n.chart ?? []).slice(0, 8).forEach((e, s) => {
-    typeof e == "string" && Lt.test(e) && (t[`--predyx-chart-${s + 1}`] = e);
+    typeof e == "string" && Ut.test(e) && (t[`--predyx-chart-${s + 1}`] = e);
   }), t;
 }
-function Te(n) {
+function Ce(n) {
   return n ? typeof n == "string" ? n : n.mode ?? "light" : "light";
 }
-const Ee = /* @__PURE__ */ new Set(["filled", "cancelled", "canceled", "rejected", "expired", "failed", "settled", "completed"]), Zt = (n) => n.type !== "market" && !Ee.has(n.status.toLowerCase());
-const nt = globalThis, kt = nt.ShadowRoot && (nt.ShadyCSS === void 0 || nt.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, xt = /* @__PURE__ */ Symbol(), Nt = /* @__PURE__ */ new WeakMap();
-let Gt = class {
+const Pe = /* @__PURE__ */ new Set(["filled", "cancelled", "canceled", "rejected", "expired", "failed", "settled", "completed"]), Gt = (n) => n.type !== "market" && !Pe.has(n.status.toLowerCase());
+const ot = globalThis, xt = ot.ShadowRoot && (ot.ShadyCSS === void 0 || ot.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, wt = /* @__PURE__ */ Symbol(), Bt = /* @__PURE__ */ new WeakMap();
+let Xt = class {
   constructor(t, e, s) {
-    if (this._$cssResult$ = !0, s !== xt) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
+    if (this._$cssResult$ = !0, s !== wt) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
     this.cssText = t, this.t = e;
   }
   get styleSheet() {
     let t = this.o;
     const e = this.t;
-    if (kt && t === void 0) {
+    if (xt && t === void 0) {
       const s = e !== void 0 && e.length === 1;
-      s && (t = Nt.get(e)), t === void 0 && ((this.o = t = new CSSStyleSheet()).replaceSync(this.cssText), s && Nt.set(e, t));
+      s && (t = Bt.get(e)), t === void 0 && ((this.o = t = new CSSStyleSheet()).replaceSync(this.cssText), s && Bt.set(e, t));
     }
     return t;
   }
@@ -806,28 +919,28 @@ let Gt = class {
     return this.cssText;
   }
 };
-const Ae = (n) => new Gt(typeof n == "string" ? n : n + "", void 0, xt), k = (n, ...t) => {
+const Oe = (n) => new Xt(typeof n == "string" ? n : n + "", void 0, wt), k = (n, ...t) => {
   const e = n.length === 1 ? n[0] : t.reduce((s, i, r) => s + ((a) => {
     if (a._$cssResult$ === !0) return a.cssText;
     if (typeof a == "number") return a;
     throw Error("Value passed to 'css' function must be a 'css' function result: " + a + ". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.");
   })(i) + n[r + 1], n[0]);
-  return new Gt(e, n, xt);
-}, Ce = (n, t) => {
-  if (kt) n.adoptedStyleSheets = t.map((e) => e instanceof CSSStyleSheet ? e : e.styleSheet);
+  return new Xt(e, n, wt);
+}, Le = (n, t) => {
+  if (xt) n.adoptedStyleSheets = t.map((e) => e instanceof CSSStyleSheet ? e : e.styleSheet);
   else for (const e of t) {
-    const s = document.createElement("style"), i = nt.litNonce;
+    const s = document.createElement("style"), i = ot.litNonce;
     i !== void 0 && s.setAttribute("nonce", i), s.textContent = e.cssText, n.appendChild(s);
   }
-}, Ut = kt ? (n) => n : (n) => n instanceof CSSStyleSheet ? ((t) => {
+}, zt = xt ? (n) => n : (n) => n instanceof CSSStyleSheet ? ((t) => {
   let e = "";
   for (const s of t.cssRules) e += s.cssText;
-  return Ae(e);
+  return Oe(e);
 })(n) : n;
-const { is: Me, defineProperty: Pe, getOwnPropertyDescriptor: Oe, getOwnPropertyNames: Le, getOwnPropertySymbols: Ne, getPrototypeOf: Ue } = Object, ht = globalThis, Bt = ht.trustedTypes, Be = Bt ? Bt.emptyScript : "", ze = ht.reactiveElementPolyfillSupport, Q = (n, t) => n, $t = { toAttribute(n, t) {
+const { is: Ne, defineProperty: Ue, getOwnPropertyDescriptor: Be, getOwnPropertyNames: ze, getOwnPropertySymbols: qe, getPrototypeOf: Re } = Object, ut = globalThis, qt = ut.trustedTypes, De = qt ? qt.emptyScript : "", He = ut.reactiveElementPolyfillSupport, J = (n, t) => n, $t = { toAttribute(n, t) {
   switch (t) {
     case Boolean:
-      n = n ? Be : null;
+      n = n ? De : null;
       break;
     case Object:
     case Array:
@@ -852,23 +965,23 @@ const { is: Me, defineProperty: Pe, getOwnPropertyDescriptor: Oe, getOwnProperty
       }
   }
   return e;
-} }, Qt = (n, t) => !Me(n, t), zt = { attribute: !0, type: String, converter: $t, reflect: !1, useDefault: !1, hasChanged: Qt };
-Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), ht.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
-let D = class extends HTMLElement {
+} }, te = (n, t) => !Ne(n, t), Rt = { attribute: !0, type: String, converter: $t, reflect: !1, useDefault: !1, hasChanged: te };
+Symbol.metadata ??= /* @__PURE__ */ Symbol("metadata"), ut.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
+let q = class extends HTMLElement {
   static addInitializer(t) {
     this._$Ei(), (this.l ??= []).push(t);
   }
   static get observedAttributes() {
     return this.finalize(), this._$Eh && [...this._$Eh.keys()];
   }
-  static createProperty(t, e = zt) {
+  static createProperty(t, e = Rt) {
     if (e.state && (e.attribute = !1), this._$Ei(), this.prototype.hasOwnProperty(t) && ((e = Object.create(e)).wrapped = !0), this.elementProperties.set(t, e), !e.noAccessor) {
       const s = /* @__PURE__ */ Symbol(), i = this.getPropertyDescriptor(t, s, e);
-      i !== void 0 && Pe(this.prototype, t, i);
+      i !== void 0 && Ue(this.prototype, t, i);
     }
   }
   static getPropertyDescriptor(t, e, s) {
-    const { get: i, set: r } = Oe(this.prototype, t) ?? { get() {
+    const { get: i, set: r } = Be(this.prototype, t) ?? { get() {
       return this[e];
     }, set(a) {
       this[e] = a;
@@ -879,17 +992,17 @@ let D = class extends HTMLElement {
     }, configurable: !0, enumerable: !0 };
   }
   static getPropertyOptions(t) {
-    return this.elementProperties.get(t) ?? zt;
+    return this.elementProperties.get(t) ?? Rt;
   }
   static _$Ei() {
-    if (this.hasOwnProperty(Q("elementProperties"))) return;
-    const t = Ue(this);
+    if (this.hasOwnProperty(J("elementProperties"))) return;
+    const t = Re(this);
     t.finalize(), t.l !== void 0 && (this.l = [...t.l]), this.elementProperties = new Map(t.elementProperties);
   }
   static finalize() {
-    if (this.hasOwnProperty(Q("finalized"))) return;
-    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(Q("properties"))) {
-      const e = this.properties, s = [...Le(e), ...Ne(e)];
+    if (this.hasOwnProperty(J("finalized"))) return;
+    if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(J("properties"))) {
+      const e = this.properties, s = [...ze(e), ...qe(e)];
       for (const i of s) this.createProperty(i, e[i]);
     }
     const t = this[Symbol.metadata];
@@ -908,8 +1021,8 @@ let D = class extends HTMLElement {
     const e = [];
     if (Array.isArray(t)) {
       const s = new Set(t.flat(1 / 0).reverse());
-      for (const i of s) e.unshift(Ut(i));
-    } else t !== void 0 && e.push(Ut(t));
+      for (const i of s) e.unshift(zt(i));
+    } else t !== void 0 && e.push(zt(t));
     return e;
   }
   static _$Eu(t, e) {
@@ -935,7 +1048,7 @@ let D = class extends HTMLElement {
   }
   createRenderRoot() {
     const t = this.shadowRoot ?? this.attachShadow(this.constructor.shadowRootOptions);
-    return Ce(t, this.constructor.elementStyles), t;
+    return Le(t, this.constructor.elementStyles), t;
   }
   connectedCallback() {
     this.renderRoot ??= this.createRenderRoot(), this.enableUpdating(!0), this._$EO?.forEach((t) => t.hostConnected?.());
@@ -967,7 +1080,7 @@ let D = class extends HTMLElement {
   requestUpdate(t, e, s, i = !1, r) {
     if (t !== void 0) {
       const a = this.constructor;
-      if (i === !1 && (r = this[t]), s ??= a.getPropertyOptions(t), !((s.hasChanged ?? Qt)(r, e) || s.useDefault && s.reflect && r === this._$Ej?.get(t) && !this.hasAttribute(a._$Eu(t, s)))) return;
+      if (i === !1 && (r = this[t]), s ??= a.getPropertyOptions(t), !((s.hasChanged ?? te)(r, e) || s.useDefault && s.reflect && r === this._$Ej?.get(t) && !this.hasAttribute(a._$Eu(t, s)))) return;
       this.C(t, e, s);
     }
     this.isUpdatePending === !1 && (this._$ES = this._$EP());
@@ -1035,70 +1148,70 @@ let D = class extends HTMLElement {
   firstUpdated(t) {
   }
 };
-D.elementStyles = [], D.shadowRootOptions = { mode: "open" }, D[Q("elementProperties")] = /* @__PURE__ */ new Map(), D[Q("finalized")] = /* @__PURE__ */ new Map(), ze?.({ ReactiveElement: D }), (ht.reactiveElementVersions ??= []).push("2.1.2");
-const wt = globalThis, Ht = (n) => n, dt = wt.trustedTypes, Rt = dt ? dt.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, Xt = "$lit$", P = `lit$${Math.random().toFixed(9).slice(2)}$`, te = "?" + P, He = `<${te}>`, B = document, X = () => B.createComment(""), tt = (n) => n === null || typeof n != "object" && typeof n != "function", St = Array.isArray, Re = (n) => St(n) || typeof n?.[Symbol.iterator] == "function", mt = `[ 	
-\f\r]`, Z = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, Dt = /-->/g, qt = />/g, L = RegExp(`>|${mt}(?:([^\\s"'>=/]+)(${mt}*=${mt}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), Ft = /'/g, jt = /"/g, ee = /^(?:script|style|textarea|title)$/i, se = (n) => (t, ...e) => ({ _$litType$: n, strings: t, values: e }), o = se(1), q = se(2), K = /* @__PURE__ */ Symbol.for("lit-noChange"), h = /* @__PURE__ */ Symbol.for("lit-nothing"), Wt = /* @__PURE__ */ new WeakMap(), U = B.createTreeWalker(B, 129);
-function ie(n, t) {
-  if (!St(n) || !n.hasOwnProperty("raw")) throw Error("invalid template strings array");
-  return Rt !== void 0 ? Rt.createHTML(t) : t;
+q.elementStyles = [], q.shadowRootOptions = { mode: "open" }, q[J("elementProperties")] = /* @__PURE__ */ new Map(), q[J("finalized")] = /* @__PURE__ */ new Map(), He?.({ ReactiveElement: q }), (ut.reactiveElementVersions ??= []).push("2.1.2");
+const St = globalThis, Dt = (n) => n, lt = St.trustedTypes, Ht = lt ? lt.createPolicy("lit-html", { createHTML: (n) => n }) : void 0, ee = "$lit$", C = `lit$${Math.random().toFixed(9).slice(2)}$`, se = "?" + C, Fe = `<${se}>`, U = document, Z = () => U.createComment(""), G = (n) => n === null || typeof n != "object" && typeof n != "function", It = Array.isArray, je = (n) => It(n) || typeof n?.[Symbol.iterator] == "function", ft = `[ 	
+\f\r]`, Q = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, Ft = /-->/g, jt = />/g, O = RegExp(`>|${ft}(?:([^\\s"'>=/]+)(${ft}*=${ft}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`, "g"), Wt = /'/g, Kt = /"/g, ie = /^(?:script|style|textarea|title)$/i, re = (n) => (t, ...e) => ({ _$litType$: n, strings: t, values: e }), o = re(1), R = re(2), W = /* @__PURE__ */ Symbol.for("lit-noChange"), h = /* @__PURE__ */ Symbol.for("lit-nothing"), Vt = /* @__PURE__ */ new WeakMap(), N = U.createTreeWalker(U, 129);
+function ae(n, t) {
+  if (!It(n) || !n.hasOwnProperty("raw")) throw Error("invalid template strings array");
+  return Ht !== void 0 ? Ht.createHTML(t) : t;
 }
-const De = (n, t) => {
+const We = (n, t) => {
   const e = n.length - 1, s = [];
-  let i, r = t === 2 ? "<svg>" : t === 3 ? "<math>" : "", a = Z;
+  let i, r = t === 2 ? "<svg>" : t === 3 ? "<math>" : "", a = Q;
   for (let l = 0; l < e; l++) {
     const d = n[l];
     let c, u, m = -1, f = 0;
-    for (; f < d.length && (a.lastIndex = f, u = a.exec(d), u !== null); ) f = a.lastIndex, a === Z ? u[1] === "!--" ? a = Dt : u[1] !== void 0 ? a = qt : u[2] !== void 0 ? (ee.test(u[2]) && (i = RegExp("</" + u[2], "g")), a = L) : u[3] !== void 0 && (a = L) : a === L ? u[0] === ">" ? (a = i ?? Z, m = -1) : u[1] === void 0 ? m = -2 : (m = a.lastIndex - u[2].length, c = u[1], a = u[3] === void 0 ? L : u[3] === '"' ? jt : Ft) : a === jt || a === Ft ? a = L : a === Dt || a === qt ? a = Z : (a = L, i = void 0);
-    const p = a === L && n[l + 1].startsWith("/>") ? " " : "";
-    r += a === Z ? d + He : m >= 0 ? (s.push(c), d.slice(0, m) + Xt + d.slice(m) + P + p) : d + P + (m === -2 ? l : p);
+    for (; f < d.length && (a.lastIndex = f, u = a.exec(d), u !== null); ) f = a.lastIndex, a === Q ? u[1] === "!--" ? a = Ft : u[1] !== void 0 ? a = jt : u[2] !== void 0 ? (ie.test(u[2]) && (i = RegExp("</" + u[2], "g")), a = O) : u[3] !== void 0 && (a = O) : a === O ? u[0] === ">" ? (a = i ?? Q, m = -1) : u[1] === void 0 ? m = -2 : (m = a.lastIndex - u[2].length, c = u[1], a = u[3] === void 0 ? O : u[3] === '"' ? Kt : Wt) : a === Kt || a === Wt ? a = O : a === Ft || a === jt ? a = Q : (a = O, i = void 0);
+    const p = a === O && n[l + 1].startsWith("/>") ? " " : "";
+    r += a === Q ? d + Fe : m >= 0 ? (s.push(c), d.slice(0, m) + ee + d.slice(m) + C + p) : d + C + (m === -2 ? l : p);
   }
-  return [ie(n, r + (n[e] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), s];
+  return [ae(n, r + (n[e] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), s];
 };
-class et {
+class X {
   constructor({ strings: t, _$litType$: e }, s) {
     let i;
     this.parts = [];
     let r = 0, a = 0;
-    const l = t.length - 1, d = this.parts, [c, u] = De(t, e);
-    if (this.el = et.createElement(c, s), U.currentNode = this.el.content, e === 2 || e === 3) {
+    const l = t.length - 1, d = this.parts, [c, u] = We(t, e);
+    if (this.el = X.createElement(c, s), N.currentNode = this.el.content, e === 2 || e === 3) {
       const m = this.el.content.firstChild;
       m.replaceWith(...m.childNodes);
     }
-    for (; (i = U.nextNode()) !== null && d.length < l; ) {
+    for (; (i = N.nextNode()) !== null && d.length < l; ) {
       if (i.nodeType === 1) {
-        if (i.hasAttributes()) for (const m of i.getAttributeNames()) if (m.endsWith(Xt)) {
-          const f = u[a++], p = i.getAttribute(m).split(P), v = /([.?@])?(.*)/.exec(f);
-          d.push({ type: 1, index: r, name: v[2], strings: p, ctor: v[1] === "." ? Fe : v[1] === "?" ? je : v[1] === "@" ? We : pt }), i.removeAttribute(m);
-        } else m.startsWith(P) && (d.push({ type: 6, index: r }), i.removeAttribute(m));
-        if (ee.test(i.tagName)) {
-          const m = i.textContent.split(P), f = m.length - 1;
+        if (i.hasAttributes()) for (const m of i.getAttributeNames()) if (m.endsWith(ee)) {
+          const f = u[a++], p = i.getAttribute(m).split(C), v = /([.?@])?(.*)/.exec(f);
+          d.push({ type: 1, index: r, name: v[2], strings: p, ctor: v[1] === "." ? Ve : v[1] === "?" ? Qe : v[1] === "@" ? Ye : pt }), i.removeAttribute(m);
+        } else m.startsWith(C) && (d.push({ type: 6, index: r }), i.removeAttribute(m));
+        if (ie.test(i.tagName)) {
+          const m = i.textContent.split(C), f = m.length - 1;
           if (f > 0) {
-            i.textContent = dt ? dt.emptyScript : "";
-            for (let p = 0; p < f; p++) i.append(m[p], X()), U.nextNode(), d.push({ type: 2, index: ++r });
-            i.append(m[f], X());
+            i.textContent = lt ? lt.emptyScript : "";
+            for (let p = 0; p < f; p++) i.append(m[p], Z()), N.nextNode(), d.push({ type: 2, index: ++r });
+            i.append(m[f], Z());
           }
         }
-      } else if (i.nodeType === 8) if (i.data === te) d.push({ type: 2, index: r });
+      } else if (i.nodeType === 8) if (i.data === se) d.push({ type: 2, index: r });
       else {
         let m = -1;
-        for (; (m = i.data.indexOf(P, m + 1)) !== -1; ) d.push({ type: 7, index: r }), m += P.length - 1;
+        for (; (m = i.data.indexOf(C, m + 1)) !== -1; ) d.push({ type: 7, index: r }), m += C.length - 1;
       }
       r++;
     }
   }
   static createElement(t, e) {
-    const s = B.createElement("template");
+    const s = U.createElement("template");
     return s.innerHTML = t, s;
   }
 }
-function Y(n, t, e = n, s) {
-  if (t === K) return t;
+function K(n, t, e = n, s) {
+  if (t === W) return t;
   let i = s !== void 0 ? e._$Co?.[s] : e._$Cl;
-  const r = tt(t) ? void 0 : t._$litDirective$;
-  return i?.constructor !== r && (i?._$AO?.(!1), r === void 0 ? i = void 0 : (i = new r(n), i._$AT(n, e, s)), s !== void 0 ? (e._$Co ??= [])[s] = i : e._$Cl = i), i !== void 0 && (t = Y(n, i._$AS(n, t.values), i, s)), t;
+  const r = G(t) ? void 0 : t._$litDirective$;
+  return i?.constructor !== r && (i?._$AO?.(!1), r === void 0 ? i = void 0 : (i = new r(n), i._$AT(n, e, s)), s !== void 0 ? (e._$Co ??= [])[s] = i : e._$Cl = i), i !== void 0 && (t = K(n, i._$AS(n, t.values), i, s)), t;
 }
-class qe {
+class Ke {
   constructor(t, e) {
     this._$AV = [], this._$AN = void 0, this._$AD = t, this._$AM = e;
   }
@@ -1109,24 +1222,24 @@ class qe {
     return this._$AM._$AU;
   }
   u(t) {
-    const { el: { content: e }, parts: s } = this._$AD, i = (t?.creationScope ?? B).importNode(e, !0);
-    U.currentNode = i;
-    let r = U.nextNode(), a = 0, l = 0, d = s[0];
+    const { el: { content: e }, parts: s } = this._$AD, i = (t?.creationScope ?? U).importNode(e, !0);
+    N.currentNode = i;
+    let r = N.nextNode(), a = 0, l = 0, d = s[0];
     for (; d !== void 0; ) {
       if (a === d.index) {
         let c;
-        d.type === 2 ? c = new st(r, r.nextSibling, this, t) : d.type === 1 ? c = new d.ctor(r, d.name, d.strings, this, t) : d.type === 6 && (c = new Ve(r, this, t)), this._$AV.push(c), d = s[++l];
+        d.type === 2 ? c = new tt(r, r.nextSibling, this, t) : d.type === 1 ? c = new d.ctor(r, d.name, d.strings, this, t) : d.type === 6 && (c = new Je(r, this, t)), this._$AV.push(c), d = s[++l];
       }
-      a !== d?.index && (r = U.nextNode(), a++);
+      a !== d?.index && (r = N.nextNode(), a++);
     }
-    return U.currentNode = B, i;
+    return N.currentNode = U, i;
   }
   p(t) {
     let e = 0;
     for (const s of this._$AV) s !== void 0 && (s.strings !== void 0 ? (s._$AI(t, s, e), e += s.strings.length - 2) : s._$AI(t[e])), e++;
   }
 }
-class st {
+class tt {
   get _$AU() {
     return this._$AM?._$AU ?? this._$Cv;
   }
@@ -1145,7 +1258,7 @@ class st {
     return this._$AB;
   }
   _$AI(t, e = this) {
-    t = Y(this, t, e), tt(t) ? t === h || t == null || t === "" ? (this._$AH !== h && this._$AR(), this._$AH = h) : t !== this._$AH && t !== K && this._(t) : t._$litType$ !== void 0 ? this.$(t) : t.nodeType !== void 0 ? this.T(t) : Re(t) ? this.k(t) : this._(t);
+    t = K(this, t, e), G(t) ? t === h || t == null || t === "" ? (this._$AH !== h && this._$AR(), this._$AH = h) : t !== this._$AH && t !== W && this._(t) : t._$litType$ !== void 0 ? this.$(t) : t.nodeType !== void 0 ? this.T(t) : je(t) ? this.k(t) : this._(t);
   }
   O(t) {
     return this._$AA.parentNode.insertBefore(t, this._$AB);
@@ -1154,31 +1267,31 @@ class st {
     this._$AH !== t && (this._$AR(), this._$AH = this.O(t));
   }
   _(t) {
-    this._$AH !== h && tt(this._$AH) ? this._$AA.nextSibling.data = t : this.T(B.createTextNode(t)), this._$AH = t;
+    this._$AH !== h && G(this._$AH) ? this._$AA.nextSibling.data = t : this.T(U.createTextNode(t)), this._$AH = t;
   }
   $(t) {
-    const { values: e, _$litType$: s } = t, i = typeof s == "number" ? this._$AC(t) : (s.el === void 0 && (s.el = et.createElement(ie(s.h, s.h[0]), this.options)), s);
+    const { values: e, _$litType$: s } = t, i = typeof s == "number" ? this._$AC(t) : (s.el === void 0 && (s.el = X.createElement(ae(s.h, s.h[0]), this.options)), s);
     if (this._$AH?._$AD === i) this._$AH.p(e);
     else {
-      const r = new qe(i, this), a = r.u(this.options);
+      const r = new Ke(i, this), a = r.u(this.options);
       r.p(e), this.T(a), this._$AH = r;
     }
   }
   _$AC(t) {
-    let e = Wt.get(t.strings);
-    return e === void 0 && Wt.set(t.strings, e = new et(t)), e;
+    let e = Vt.get(t.strings);
+    return e === void 0 && Vt.set(t.strings, e = new X(t)), e;
   }
   k(t) {
-    St(this._$AH) || (this._$AH = [], this._$AR());
+    It(this._$AH) || (this._$AH = [], this._$AR());
     const e = this._$AH;
     let s, i = 0;
-    for (const r of t) i === e.length ? e.push(s = new st(this.O(X()), this.O(X()), this, this.options)) : s = e[i], s._$AI(r), i++;
+    for (const r of t) i === e.length ? e.push(s = new tt(this.O(Z()), this.O(Z()), this, this.options)) : s = e[i], s._$AI(r), i++;
     i < e.length && (this._$AR(s && s._$AB.nextSibling, i), e.length = i);
   }
   _$AR(t = this._$AA.nextSibling, e) {
     for (this._$AP?.(!1, !0, e); t !== this._$AB; ) {
-      const s = Ht(t).nextSibling;
-      Ht(t).remove(), t = s;
+      const s = Dt(t).nextSibling;
+      Dt(t).remove(), t = s;
     }
   }
   setConnected(t) {
@@ -1198,11 +1311,11 @@ let pt = class {
   _$AI(t, e = this, s, i) {
     const r = this.strings;
     let a = !1;
-    if (r === void 0) t = Y(this, t, e, 0), a = !tt(t) || t !== this._$AH && t !== K, a && (this._$AH = t);
+    if (r === void 0) t = K(this, t, e, 0), a = !G(t) || t !== this._$AH && t !== W, a && (this._$AH = t);
     else {
       const l = t;
       let d, c;
-      for (t = r[0], d = 0; d < r.length - 1; d++) c = Y(this, l[s + d], e, d), c === K && (c = this._$AH[d]), a ||= !tt(c) || c !== this._$AH[d], c === h ? t = h : t !== h && (t += (c ?? "") + r[d + 1]), this._$AH[d] = c;
+      for (t = r[0], d = 0; d < r.length - 1; d++) c = K(this, l[s + d], e, d), c === W && (c = this._$AH[d]), a ||= !G(c) || c !== this._$AH[d], c === h ? t = h : t !== h && (t += (c ?? "") + r[d + 1]), this._$AH[d] = c;
     }
     a && !i && this.j(t);
   }
@@ -1210,7 +1323,7 @@ let pt = class {
     t === h ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, t ?? "");
   }
 };
-class Fe extends pt {
+class Ve extends pt {
   constructor() {
     super(...arguments), this.type = 3;
   }
@@ -1218,7 +1331,7 @@ class Fe extends pt {
     this.element[this.name] = t === h ? void 0 : t;
   }
 }
-class je extends pt {
+class Qe extends pt {
   constructor() {
     super(...arguments), this.type = 4;
   }
@@ -1226,12 +1339,12 @@ class je extends pt {
     this.element.toggleAttribute(this.name, !!t && t !== h);
   }
 }
-class We extends pt {
+class Ye extends pt {
   constructor(t, e, s, i, r) {
     super(t, e, s, i, r), this.type = 5;
   }
   _$AI(t, e = this) {
-    if ((t = Y(this, t, e, 0) ?? h) === K) return;
+    if ((t = K(this, t, e, 0) ?? h) === W) return;
     const s = this._$AH, i = t === h && s !== h || t.capture !== s.capture || t.once !== s.once || t.passive !== s.passive, r = t !== h && (s === h || i);
     i && this.element.removeEventListener(this.name, this, s), r && this.element.addEventListener(this.name, this, t), this._$AH = t;
   }
@@ -1239,7 +1352,7 @@ class We extends pt {
     typeof this._$AH == "function" ? this._$AH.call(this.options?.host ?? this.element, t) : this._$AH.handleEvent(t);
   }
 }
-class Ve {
+class Je {
   constructor(t, e, s) {
     this.element = t, this.type = 6, this._$AN = void 0, this._$AM = e, this.options = s;
   }
@@ -1247,22 +1360,22 @@ class Ve {
     return this._$AM._$AU;
   }
   _$AI(t) {
-    Y(this, t);
+    K(this, t);
   }
 }
-const Ke = wt.litHtmlPolyfillSupport;
-Ke?.(et, st), (wt.litHtmlVersions ??= []).push("3.3.3");
-const Ye = (n, t, e) => {
+const Ze = St.litHtmlPolyfillSupport;
+Ze?.(X, tt), (St.litHtmlVersions ??= []).push("3.3.3");
+const Ge = (n, t, e) => {
   const s = e?.renderBefore ?? t;
   let i = s._$litPart$;
   if (i === void 0) {
     const r = e?.renderBefore ?? null;
-    s._$litPart$ = i = new st(t.insertBefore(X(), r), r, void 0, e ?? {});
+    s._$litPart$ = i = new tt(t.insertBefore(Z(), r), r, void 0, e ?? {});
   }
   return i._$AI(n), i;
 };
-const It = globalThis;
-class F extends D {
+const Tt = globalThis;
+class D extends q {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -1272,7 +1385,7 @@ class F extends D {
   }
   update(t) {
     const e = this.render();
-    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(t), this._$Do = Ye(e, this.renderRoot, this.renderOptions);
+    this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(t), this._$Do = Ge(e, this.renderRoot, this.renderOptions);
   }
   connectedCallback() {
     super.connectedCallback(), this._$Do?.setConnected(!0);
@@ -1281,44 +1394,44 @@ class F extends D {
     super.disconnectedCallback(), this._$Do?.setConnected(!1);
   }
   render() {
-    return K;
+    return W;
   }
 }
-F._$litElement$ = !0, F.finalized = !0, It.litElementHydrateSupport?.({ LitElement: F });
-const Je = It.litElementPolyfillSupport;
-Je?.({ LitElement: F });
-(It.litElementVersions ??= []).push("4.2.2");
-const re = "predyx-watchlist", ft = "predyx-watchlist-change";
-function gt() {
+D._$litElement$ = !0, D.finalized = !0, Tt.litElementHydrateSupport?.({ LitElement: D });
+const Xe = Tt.litElementPolyfillSupport;
+Xe?.({ LitElement: D });
+(Tt.litElementVersions ??= []).push("4.2.2");
+const oe = "predyx-watchlist", gt = "predyx-watchlist-change";
+function bt() {
   try {
-    const n = JSON.parse(globalThis.localStorage?.getItem(re) ?? "[]");
+    const n = JSON.parse(globalThis.localStorage?.getItem(oe) ?? "[]");
     return Array.isArray(n) ? n.filter((t) => typeof t == "string") : [];
   } catch {
     return [];
   }
 }
-const j = {
+const H = {
   ids() {
-    return gt();
+    return bt();
   },
   has(n) {
-    return gt().includes(n);
+    return bt().includes(n);
   },
   /** Adds or removes a market; returns whether it is watched now. */
   toggle(n) {
-    const t = gt(), e = !t.includes(n), s = e ? [n, ...t].slice(0, 500) : t.filter((i) => i !== n);
+    const t = bt(), e = !t.includes(n), s = e ? [n, ...t].slice(0, 500) : t.filter((i) => i !== n);
     try {
-      globalThis.localStorage?.setItem(re, JSON.stringify(s));
+      globalThis.localStorage?.setItem(oe, JSON.stringify(s));
     } catch {
     }
-    return typeof document < "u" && document.dispatchEvent(new CustomEvent(ft, { detail: { marketId: n, watched: e, ids: s } })), e;
+    return typeof document < "u" && document.dispatchEvent(new CustomEvent(gt, { detail: { marketId: n, watched: e, ids: s } })), e;
   },
   /** Listens for changes from any component on the page. */
   on(n) {
     return typeof document > "u" ? () => {
-    } : (document.addEventListener(ft, n), () => document.removeEventListener(ft, n));
+    } : (document.addEventListener(gt, n), () => document.removeEventListener(gt, n));
   }
-}, _ = k`
+}, T = k`
   :host {
     --_bg: #ffffff;
     --_surface: #ffffff;
@@ -1425,7 +1538,7 @@ const j = {
   *::after {
     box-sizing: border-box;
   }
-`, T = k`
+`, M = k`
   .card {
     background: var(--p-surface);
     border: 1px solid var(--p-border);
@@ -1681,10 +1794,10 @@ const j = {
   th.r {
     text-align: right;
   }
-`, ct = (n) => `var(--predyx-chart-${n % 8 + 1}, var(--_c${n % 8 + 1}))`;
-class E extends F {
+`, dt = (n) => `var(--predyx-chart-${n % 8 + 1}, var(--_c${n % 8 + 1}))`;
+class _ extends D {
   constructor() {
-    super(...arguments), this.kit = Pt(), this.ownApi = null, this.offKit = null, this.offEvents = null, this.appliedVars = [], this.unitError = !1, this.ownApiOf = null;
+    super(...arguments), this.kit = Lt(), this.ownApi = null, this.offKit = null, this.offEvents = null, this.appliedVars = [], this.unitError = !1, this.ownApiOf = null;
   }
   static {
     this.properties = {
@@ -1692,12 +1805,12 @@ class E extends F {
       baseUrl: { type: String, attribute: "base-url" },
       theme: {
         // Attribute: "light" | "dark" | "auto" | JSON. Property: the same or a theme object.
-        converter: { fromAttribute: (t) => Jt(t) }
+        converter: { fromAttribute: (t) => Zt(t) }
       }
     };
   }
   connectedCallback() {
-    super.connectedCallback(), this.kit = Pt(), this.offKit = ve((t) => {
+    super.connectedCallback(), this.kit = Lt(), this.offKit = xe((t) => {
       this.kit = t, this.unitError = !1, this.listenSiteEvents(), this.onKitChanged();
     }), this.listenSiteEvents(), this.refreshUnit();
   }
@@ -1728,11 +1841,11 @@ class E extends F {
   }
   willUpdate(t) {
     super.willUpdate(t);
-    const e = this.theme ?? this.kit.theme, s = Te(e);
+    const e = this.theme ?? this.kit.theme, s = Ce(e);
     this.getAttribute("data-mode") !== s && this.setAttribute("data-mode", s);
     for (const i of this.appliedVars) this.style.removeProperty(i);
     if (this.appliedVars = [], e && typeof e == "object")
-      for (const [i, r] of Object.entries(_e(e)))
+      for (const [i, r] of Object.entries(Ae(e)))
         this.style.setProperty(i, r), this.appliedVars.push(i);
   }
   // ------------------------------------------------------------------ helpers for subclasses
@@ -1751,7 +1864,7 @@ class E extends F {
     if (t == null || t === "") return "—";
     if (!this.kit.unit.ready) return this.unitError ? "—" : "…";
     try {
-      return ke(t, this.kit.unit, this.loc, { satsLabel: this.t("common.sats"), ...e });
+      return Ie(t, this.kit.unit, this.loc, { satsLabel: this.t("common.sats"), ...e });
     } catch {
       return "—";
     }
@@ -1760,13 +1873,13 @@ class E extends F {
     return yt(t, this.loc, this.kit.priceFormat);
   }
   shares(t) {
-    return xe(t, this.loc);
+    return Te(t, this.loc);
   }
   date(t, e = !1) {
-    return we(t, this.loc, e);
+    return Me(t, this.loc, e);
   }
   relative(t) {
-    return Se(t, this.loc);
+    return _e(t, this.loc);
   }
   statusLabel(t) {
     return this.t(`status.${t}`);
@@ -1798,8 +1911,8 @@ class E extends F {
     return o`<span class="badge ${t}" part="status"><span class="dot" aria-hidden="true"></span>${this.statusLabel(t)}</span>`;
   }
 }
-const z = (n) => n.slice(0, 1).toLocaleUpperCase() + n.slice(1);
-async function W(n, t, e) {
+const B = (n) => n.slice(0, 1).toLocaleUpperCase() + n.slice(1);
+async function ct(n, t, e) {
   const s = new Array(n.length);
   let i = 0;
   const r = async () => {
@@ -1817,9 +1930,25 @@ async function W(n, t, e) {
 function w(n, t) {
   typeof customElements < "u" && !customElements.get(n) && customElements.define(n, t);
 }
-class Ze extends E {
+function F(n, t = Date.now()) {
+  if (n.status === "open" && n.endTime) {
+    const e = new Date(n.endTime).getTime();
+    if (Number.isFinite(e) && e <= t) return "closed";
+  }
+  return n.status;
+}
+function ts(n, t = Date.now()) {
+  if (n.status !== "open" || !n.endTime) return null;
+  const e = new Date(n.endTime).getTime();
+  return Number.isFinite(e) && e > t ? e - t : null;
+}
+function ht(n, t) {
+  return { volumeSats: t?.volumeSats ?? n.volumeSats, traderCount: t?.traderCount ?? n.traderCount };
+}
+const es = 1n;
+class ss extends _ {
   constructor() {
-    super(), this.pending = null, this.unsubscribe = null, this.refreshTimer = null, this.onExternalChange = () => this.scheduleAccountRefresh(300), this.side = "buy", this.kind = "market", this.loaded = { state: "idle" }, this.me = { state: "idle" }, this.held = /* @__PURE__ */ new Map(), this.amount = "", this.sharesIn = "", this.limitIn = "", this.stopIn = "", this.tif = "gtc", this.expiresIn = "", this.postOnly = !1, this.slippageIn = "2", this.touched = /* @__PURE__ */ new Set(), this.submitting = !1, this.result = null, this.ownPrices = null;
+    super(), this.quoteTimer = null, this.pending = null, this.unsubscribe = null, this.refreshTimer = null, this.onExternalChange = () => this.scheduleAccountRefresh(300), this.endTimer = null, this.side = "buy", this.kind = "market", this.loaded = { state: "idle" }, this.me = { state: "idle" }, this.held = /* @__PURE__ */ new Map(), this.amount = "", this.sharesIn = "", this.limitIn = "", this.stopIn = "", this.tif = "gtc", this.expiresIn = "", this.postOnly = !1, this.slippageIn = "1", this.quote = null, this.sellAllQuote = null, this.sellShares = null, this.touched = /* @__PURE__ */ new Set(), this.submitting = !1, this.result = null, this.ownPrices = null;
   }
   static {
     this.properties = {
@@ -1843,13 +1972,16 @@ class Ze extends E {
       touched: { state: !0 },
       submitting: { state: !0 },
       result: { state: !0 },
-      ownPrices: { state: !0 }
+      ownPrices: { state: !0 },
+      quote: { state: !0 },
+      sellAllQuote: { state: !0 },
+      sellShares: { state: !0 }
     };
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       form {
         display: grid;
@@ -1963,14 +2095,20 @@ class Ze extends E {
     super.connectedCallback(), document.addEventListener("predyx-order-cancelled", this.onExternalChange), document.addEventListener("predyx-order-placed", this.onExternalChange), !this.market && this.marketId && this.loadMarket(), this.loadAccount();
   }
   disconnectedCallback() {
-    super.disconnectedCallback(), document.removeEventListener("predyx-order-cancelled", this.onExternalChange), document.removeEventListener("predyx-order-placed", this.onExternalChange), this.unsubscribe?.(), this.unsubscribe = null, this.refreshTimer && clearTimeout(this.refreshTimer);
+    super.disconnectedCallback(), document.removeEventListener("predyx-order-cancelled", this.onExternalChange), document.removeEventListener("predyx-order-placed", this.onExternalChange), this.endTimer && clearTimeout(this.endTimer), this.quoteTimer && clearTimeout(this.quoteTimer), this.unsubscribe?.(), this.unsubscribe = null, this.refreshTimer && clearTimeout(this.refreshTimer);
   }
   onKitChanged() {
     super.onKitChanged(), !this.market && this.marketId && this.loadMarket(), this.loadAccount();
   }
   // willUpdate, not updated: state set here is part of this render, not a second update.
   willUpdate(t) {
-    super.willUpdate(t), t.has("marketId") && t.get("marketId") !== void 0 && !this.market && this.loadMarket(), (t.has("market") || t.has("marketId")) && (this.result = null, this.ensureOutcome()), t.has("livePrices") && this.livePrices && (this.unsubscribe?.(), this.unsubscribe = null);
+    super.willUpdate(t), t.has("marketId") && t.get("marketId") !== void 0 && !this.market && this.loadMarket(), (t.has("market") || t.has("marketId")) && (this.result = null, this.ensureOutcome()), t.has("livePrices") && this.livePrices && (this.unsubscribe?.(), this.unsubscribe = null), this.kinds.includes(this.kind) || (this.kind = "market"), this.scheduleQuote(), (t.has("market") || t.has("loaded")) && this.armEndTimer();
+  }
+  /** Re-renders the moment the market reaches its end time, so the panel locks without a reload. */
+  armEndTimer() {
+    this.endTimer && clearTimeout(this.endTimer), this.endTimer = null;
+    const t = this.m, e = t ? ts(t) : null;
+    e !== null && e < 2 ** 31 - 1 && (this.endTimer = setTimeout(() => this.requestUpdate(), e + 50));
   }
   /** The market in use: given by the parent or loaded here. */
   get m() {
@@ -1986,7 +2124,7 @@ class Ze extends E {
       try {
         const e = await this.api.market(t);
         if (t !== this.marketId) return;
-        this.loaded = { state: "ready", data: e }, this.ensureOutcome(), this.ownPrices = await this.api.prices(t).catch(() => null), this.unsubscribe?.(), this.livePrices || (this.unsubscribe = this.kit.feed.subscribe(t, (s) => this.ownPrices = s));
+        this.loaded = { state: "ready", data: e }, this.ensureOutcome(), this.ownPrices = await this.kit.feed.get(t).catch(() => null), this.unsubscribe?.(), this.livePrices || (this.unsubscribe = this.kit.feed.subscribe(t, (s) => this.ownPrices = s));
       } catch (e) {
         t === this.marketId && (this.loaded = { state: "error", error: e });
       }
@@ -1997,7 +2135,7 @@ class Ze extends E {
     return !0;
   }
   onSiteEvent(t) {
-    H(t) ? this.loadAccount() : !this.market && O(t) === this.marketId && this.loadMarket();
+    z(t) ? this.loadAccount() : !this.market && P(t) === this.marketId && this.loadMarket();
   }
   async loadAccount() {
     this.me.state !== "ready" && (this.me = { state: "loading" });
@@ -2034,8 +2172,92 @@ class Ze extends E {
    * visitor enters the shares and submits.
    */
   prefill(t) {
-    const e = Math.round(t.price * 1e4) / 100;
-    this.set({ kind: "limit", side: t.side ?? this.side, limitIn: String(e), ...t.shares ? { sharesIn: String(t.shares) } : {} }), this.updateComplete.then(() => this.renderRoot.querySelector("#shares")?.focus());
+    const e = Math.min(99, Math.max(1, Math.round(t.price * 100))), s = t.shares ? this.kit.unit.fromSats(BigInt(Math.max(1, Math.round(t.shares * (e / 100))))) : void 0;
+    this.set({ kind: "limit", side: t.side ?? this.side, limitIn: String(e), ...s ? { amount: s } : {} }), this.updateComplete.then(() => this.renderRoot.querySelector("#amount")?.focus());
+  }
+  /** Limit and stop orders need an order book: not offered on a pure LMSR market (as on Predyx). */
+  get kinds() {
+    return this.m?.pricing === "lmsr" ? ["market"] : ["market", "limit", "stopLimit", "stopMarket"];
+  }
+  amountSats() {
+    const t = this.kit.unit.toSatsSync(this.amount.replace(",", "."));
+    return t !== null && t > 0n ? t : null;
+  }
+  /** A limit or stop price in whole cents (1-99), as a probability; null when not a valid tick. */
+  tickPrice(t) {
+    const e = t.trim().replace(",", ".");
+    if (!/^\d{1,2}$/.test(e)) return null;
+    const s = Number(e);
+    return s >= 1 && s <= 99 ? s / 100 : null;
+  }
+  /** The price a limit / stop order is sized at: the limit price, or the trigger for stop-market. */
+  orderPrice() {
+    return this.kind === "stopMarket" ? this.tickPrice(this.stopIn) : this.tickPrice(this.limitIn);
+  }
+  /** Whole shares of a limit / stop order given as an amount (the server sizes it the same way). */
+  orderShares() {
+    const t = this.amountSats(), e = this.orderPrice();
+    if (t === null || e === null) return null;
+    const s = Number(t) / e, i = this.side === "buy" ? Math.floor(s + 1e-9) : Math.ceil(s - 1e-9);
+    return i >= 1 ? i : null;
+  }
+  /** Predyx's fee rule: ceil(value x rate) plus the fixed 1 sat. */
+  feeSats(t, e) {
+    const s = BigInt(Math.max(0, Math.floor(e ?? 0)));
+    return (t * s + 9999n) / 10000n + es;
+  }
+  /** What winning shares pay after the win fee: floor(shares - floor(shares x win rate) - 1). */
+  winPayout(t) {
+    const e = (this.m?.fees?.winBps ?? 0) / 1e4;
+    return BigInt(Math.max(0, Math.floor(t - Math.floor(t * e) - 1)));
+  }
+  // ------------------------------------------------------------------ quotes
+  /** Inputs the market-order quote depends on; the quote shown must match them. */
+  quoteKey() {
+    const t = this.m;
+    if (!t || !this.outcomeId || this.kind !== "market" || t.status !== "open") return null;
+    if (this.side === "sell" && this.sellShares) return `${t.marketId}|${this.outcomeId}|sell|shares|${this.sellShares}`;
+    const e = this.amountSats();
+    return e === null ? null : `${t.marketId}|${this.outcomeId}|${this.side}|amount|${e}`;
+  }
+  scheduleQuote() {
+    const t = this.quoteKey();
+    if (this.quote?.key !== t) {
+      if (this.quoteTimer && clearTimeout(this.quoteTimer), !t) {
+        this.quote = null;
+        return;
+      }
+      this.quote = { key: t, state: "loading" }, this.quoteTimer = setTimeout(() => {
+        this.fetchQuote(t);
+      }, 250);
+    }
+  }
+  async fetchQuote(t) {
+    const [e, s, i, r, a] = t.split("|");
+    try {
+      const l = await this.api.quote(e, { outcomeId: s, side: i, ...r === "shares" ? { shares: Number(a) } : { amountSats: a } });
+      this.quote?.key === t && (this.quote = { key: t, state: "ready", data: l });
+    } catch {
+      this.quote?.key === t && (this.quote = { key: t, state: "error" });
+    }
+  }
+  /** What the whole holding of the selected outcome pays now (sell limit, hint, All). */
+  async loadSellAll() {
+    const t = this.m, e = Math.floor(this.heldShares());
+    if (!t || !this.outcomeId || this.side !== "sell" || e < 1 || t.status !== "open") return;
+    const s = `${t.marketId}|${this.outcomeId}|${e}`;
+    if (this.sellAllQuote?.key !== s)
+      try {
+        const i = await this.api.quote(t.marketId, { outcomeId: this.outcomeId, side: "sell", shares: e });
+        `${this.m?.marketId}|${this.outcomeId}|${Math.floor(this.heldShares())}` === s && (this.sellAllQuote = { key: s, data: i });
+      } catch {
+      }
+  }
+  updated(t) {
+    super.updated(t), (t.has("side") || t.has("outcomeId") || t.has("held") || t.has("loaded") || t.has("market")) && this.loadSellAll();
+  }
+  readyQuote() {
+    return this.quote?.state === "ready" && this.quote.key === this.quoteKey() ? this.quote.data ?? null : null;
   }
   /** Adds sats to the amount (quick buttons). */
   quickAdd(t) {
@@ -2055,58 +2277,65 @@ class Ze extends E {
   available() {
     return this.me.state === "ready" && this.me.data ? BigInt(this.me.data.availableSats || "0") : null;
   }
-  parseShares() {
-    const t = this.sharesIn.trim().replace(",", ".");
-    if (!/^\d+(\.\d{1,4})?$/.test(t)) return null;
-    const e = Number(t);
-    return e > 0 ? e : null;
-  }
   /** Field errors, computed from the current input. */
   errors() {
-    const t = {}, e = this.kit.unit, s = this.available(), i = this.heldShares();
-    if (this.kind === "market" && this.side === "buy") {
-      const l = e.toSatsSync(this.amount.replace(",", "."));
-      l === null || l <= 0n ? t.amount = this.t("trade.v.amount") : l < this.kit.minTradeSats ? t.amount = this.t("trade.v.amountMin", { min: this.money(this.kit.minTradeSats) }) : s !== null && l > s && (t.amount = this.t("trade.v.balance"));
-    } else {
-      const l = this.parseShares();
-      l === null ? t.shares = this.t("trade.v.shares") : this.side === "sell" && this.me.state === "ready" && this.me.data && l > i && (t.shares = this.t("trade.v.sharesHeld", { n: this.shares(i) }));
+    const t = {}, e = this.available(), s = this.heldShares(), i = this.me.state === "ready" && !!this.me.data, r = this.amountSats(), a = this.kind === "market" && this.side === "sell" && !!this.sellShares;
+    !a && r === null ? t.amount = this.t("trade.v.amount") : this.kind === "market" && this.side === "buy" ? r < this.kit.minTradeSats ? t.amount = this.t("trade.v.amountMin", { min: this.money(this.kit.minTradeSats) }) : e !== null && r > e && (t.amount = this.t("trade.v.balance")) : this.kind === "market" && this.side === "sell" && i && (s <= 0 ? t.amount = this.t("trade.v.sharesHeld", { n: this.shares(0) }) : !a && this.sellAllQuote && r > BigInt(this.sellAllQuote.data.amountSats) && (t.amount = this.t("trade.v.sellMax", { amount: this.money(this.sellAllQuote.data.amountSats) })));
+    const l = this.tickPrice(this.limitIn), d = this.tickPrice(this.stopIn);
+    if ((this.kind === "limit" || this.kind === "stopLimit") && l === null && (t.limit = this.limitIn.trim() ? this.t("trade.v.tick") : this.t("trade.v.price")), (this.kind === "stopLimit" || this.kind === "stopMarket") && d === null && (t.stop = this.stopIn.trim() ? this.t("trade.v.tick") : this.t("trade.v.price")), this.kind === "stopLimit" && l !== null && d !== null && (this.side === "buy" && l < d && (t.limit = this.t("trade.v.stopLimit")), this.side === "sell" && l > d && (t.limit = this.t("trade.v.stopLimitSell"))), this.kind !== "market" && !t.amount && this.orderPrice() !== null) {
+      const c = this.orderShares();
+      if (c === null) t.amount = this.t("trade.v.orderMin");
+      else if (this.side === "sell" && i && c > s) t.amount = this.t("trade.v.sharesHeld", { n: this.shares(s) });
+      else if (this.side === "buy" && e !== null) {
+        const u = BigInt(Math.ceil(c * this.orderPrice() * 1.01)), m = u + this.feeSats(u, this.m?.fees?.limitBuyBps);
+        m > e && (t.amount = this.t("trade.v.locked", { amount: this.money(m) }));
+      }
     }
-    const r = R(this.limitIn), a = R(this.stopIn);
-    if ((this.kind === "limit" || this.kind === "stopLimit") && r === null && (t.limit = this.t("trade.v.price")), (this.kind === "stopLimit" || this.kind === "stopMarket") && a === null && (t.stop = this.t("trade.v.price")), this.kind === "stopLimit" && r !== null && a !== null && (this.side === "buy" && r < a && (t.limit = this.t("trade.v.stopLimit")), this.side === "sell" && r > a && (t.limit = this.t("trade.v.stopLimitSell"))), this.kind !== "market" && this.kind !== "stopMarket" && this.side === "buy" && !t.shares && !t.limit && s !== null && C.sharesValueSats(this.parseShares() ?? 0, r ?? 0) > s && (t.shares = this.t("trade.v.balance")), this.kind !== "market" && this.tif === "gtd") {
-      const l = new Date(this.expiresIn).getTime();
-      (!this.expiresIn || Number.isNaN(l) || l <= Date.now()) && (t.expires = this.t("trade.v.expires"));
+    if (this.kind !== "market" && this.tif === "gtd") {
+      const c = new Date(this.expiresIn).getTime();
+      (!this.expiresIn || Number.isNaN(c) || c <= Date.now()) && (t.expires = this.t("trade.v.expires"));
     }
     return t;
   }
+  /**
+   * The order summary. Market orders show the server quote (Predyx's own preview: book first, then
+   * the curve, real fees), "—" until it arrives; limit and stop orders are sized at their price.
+   */
   estimates() {
-    const t = this.currentPrice(), e = this.kit.unit, s = [[this.t("trade.price"), this.price(t)]];
-    if (this.kind === "market" && this.side === "buy") {
-      const c = e.toSatsSync(this.amount.replace(",", ".")) ?? 0n, u = t && t > 0 ? Number(c) / (t * Number(bt)) : 0;
-      return s.push([this.t("trade.estShares"), this.shares(u)]), s.push(...this.costRows(c, u, this.m?.fees?.buyBps)), s;
+    const t = this.currentPrice(), e = [[this.t("trade.price"), this.price(t)]], s = this.quote?.state === "error" ? this.t("trade.quoteFailed") : "—";
+    if (this.kind === "market") {
+      const d = this.readyQuote();
+      if (this.side === "buy") {
+        const u = d?.side === "buy" ? d : null;
+        return e.push([this.t("trade.estShares"), u ? this.shares(u.shares) : s]), e.push([this.t("trade.avgPrice"), u?.averagePrice != null ? this.price(u.averagePrice) : "—"]), u?.priceImpact != null && Math.abs(u.priceImpact) >= 1e-3 && e.push([this.t("trade.priceImpact"), this.percent(u.priceImpact)]), e.push([this.t("trade.fee"), u ? this.money(u.feeSats) : "—"]), e.push(...this.winRows(u ? u.shares : 0, u ? BigInt(u.totalSats) : 0n)), e;
+      }
+      const c = d?.side === "sell" ? d : null;
+      return e.push([this.t("trade.sharesToSell"), c ? this.shares(c.shares) : s]), e.push([this.t("trade.avgPrice"), c?.averagePrice != null ? this.price(c.averagePrice) : "—"]), c?.priceImpact != null && Math.abs(c.priceImpact) >= 1e-3 && e.push([this.t("trade.priceImpact"), this.percent(c.priceImpact)]), e.push([this.t("trade.fee"), c ? this.money(c.feeSats) : "—"]), e.push([this.t("trade.youReceive"), c ? this.money(c.amountSats) : "—"]), e;
     }
-    const i = this.parseShares() ?? 0, r = R(this.limitIn), a = R(this.stopIn), l = this.kind === "market" ? t : this.kind === "stopMarket" ? a : r, d = C.sharesValueSats(i, l ?? 0);
-    if (s.push([this.side === "buy" ? this.t("trade.estCost") : this.t("trade.estProceeds"), l ? this.money(d) : "—"]), this.side === "buy") s.push(...this.costRows(d, i, this.kind === "market" ? this.m?.fees?.buyBps : this.m?.fees?.limitBuyBps));
-    else if (l && i > 0) {
-      const c = this.kind === "market" ? this.m?.fees?.sellBps : this.m?.fees?.limitSellBps;
-      c && s.push([this.t("trade.fee"), this.money(d * BigInt(c) / 10000n)]);
-    }
-    return s;
+    const i = this.orderShares(), r = this.orderPrice();
+    if (i === null || r === null)
+      return e.push([this.t("trade.estShares"), "—"]), e;
+    const a = BigInt(Math.round(i * r)), l = this.feeSats(a, this.side === "buy" ? this.m?.fees?.limitBuyBps : this.m?.fees?.limitSellBps);
+    return e.push([this.t("trade.estShares"), this.shares(i)]), e.push([this.t("trade.fee"), this.money(l)]), this.side === "buy" ? (e.push([this.t("trade.total"), this.money(a + l)]), e.push(...this.winRows(i, a + l))) : e.push([this.t("trade.youReceive"), this.money(a > l ? a - l : 0n)]), e;
   }
-  /** Fee, payout if it wins and the return on the stake, for a buy of `shares` costing `cost` sats. */
-  costRows(t, e, s) {
-    const i = [];
-    if (t <= 0n || e <= 0)
-      return i.push([this.t("trade.toWin"), "—"]), i;
-    i.push([this.t("trade.avgPrice"), this.price(Number(t) / e / Number(bt))]), s && i.push([this.t("trade.fee"), this.money(t * BigInt(s) / 10000n)]);
-    const r = C.sharesValueSats(e, 1);
-    return i.push([this.t("trade.toWin"), this.money(r)]), i.push([this.t("trade.roi"), `${r >= t ? "+" : "−"}${Math.abs(Number(r - t) / Number(t) * 100).toLocaleString(this.loc, { maximumFractionDigits: 1 })}%`]), i;
+  /** What the shares pay if the outcome wins (after the win fee) and the return on what it cost. */
+  winRows(t, e) {
+    if (e <= 0n || t <= 0) return [[this.t("trade.toWin"), "—"]];
+    const s = this.winPayout(t);
+    return [
+      [this.t("trade.toWin"), this.money(s)],
+      [this.t("trade.roi"), `${s >= e ? "+" : "−"}${Math.abs(Number(s - e) / Number(e) * 100).toLocaleString(this.loc, { maximumFractionDigits: 1 })}%`]
+    ];
+  }
+  percent(t) {
+    return `${t >= 0 ? "+" : "−"}${Math.abs(t * 100).toLocaleString(this.loc, { maximumFractionDigits: 2 })}%`;
   }
   // ------------------------------------------------------------------ submit
   async submit(t) {
     t.preventDefault();
     const e = this.m, s = this.selection();
     if (!e || !s || !this.outcomeId || this.submitting) return;
-    this.touched = /* @__PURE__ */ new Set(["amount", "shares", "limit", "stop", "expires"]);
+    this.touched = /* @__PURE__ */ new Set(["amount", "limit", "stop", "expires"]);
     const i = this.errors();
     if (Object.keys(i).length) {
       this.result = null, await this.updateComplete, this.renderRoot.querySelector('[aria-invalid="true"]')?.focus();
@@ -2118,13 +2347,13 @@ class Ze extends E {
     try {
       if (this.kind === "market") {
         const m = Math.round(Math.min(5, Math.max(0, Number(this.slippageIn.replace(",", ".")) || 0)) * 100);
-        a = this.side === "buy" ? { ...r, side: "buy", amountSats: await this.kit.unit.toSats(this.amount.replace(",", ".")), maxSlippageBps: m } : { ...r, side: "sell", shares: this.parseShares(), maxSlippageBps: m };
+        a = this.side === "buy" ? { ...r, side: "buy", amountSats: await this.kit.unit.toSats(this.amount.replace(",", ".")), maxSlippageBps: m } : this.sellShares ? { ...r, side: "sell", shares: this.sellShares, maxSlippageBps: m } : { ...r, side: "sell", amountSats: await this.kit.unit.toSats(this.amount.replace(",", ".")), maxSlippageBps: m };
       } else {
-        const m = { ...r, type: this.kind === "limit" ? "limit" : "stop", shares: this.parseShares() };
-        (this.kind === "limit" || this.kind === "stopLimit") && (m.price = R(this.limitIn)), this.kind !== "limit" && (m.stopPrice = R(this.stopIn), m.stopType = this.kind === "stopMarket" ? "market" : "limit"), m.timeInForce = this.tif, this.tif === "gtd" && (m.expiresAt = new Date(this.expiresIn).toISOString()), this.kind === "limit" && this.postOnly && (m.postOnly = !0), a = m;
+        const m = { ...r, type: this.kind === "limit" ? "limit" : "stop", amountSats: await this.kit.unit.toSats(this.amount.replace(",", ".")) };
+        (this.kind === "limit" || this.kind === "stopLimit") && (m.price = this.tickPrice(this.limitIn)), this.kind !== "limit" && (m.stopPrice = this.tickPrice(this.stopIn), m.stopType = this.kind === "stopMarket" ? "market" : "limit"), m.timeInForce = this.tif, this.tif === "gtd" && (m.expiresAt = new Date(this.expiresIn).toISOString()), this.kind === "limit" && this.postOnly && (m.postOnly = !0), a = m;
       }
       const l = JSON.stringify(a);
-      (!this.pending || this.pending.fingerprint !== l) && (this.pending = { key: at(), fingerprint: l });
+      (!this.pending || this.pending.fingerprint !== l) && (this.pending = { key: rt(), fingerprint: l });
       const d = this.pending.key, c = this.kind === "market" ? await this.api.trade(a, d) : await this.api.order(a, d);
       this.pending = null;
       const u = String(c.order?.status ?? "").toLowerCase();
@@ -2132,7 +2361,7 @@ class Ze extends E {
         const m = c.order?.rejection?.message ?? c.order?.rejection?.code ?? u;
         this.result = { ok: !1, text: this.t("trade.rejected", { reason: m }) }, this.emit("order-error", { error: c, code: c.order?.rejection?.code ?? "rejected" });
       } else
-        this.result = this.receipt(c, u, a), this.amount = "", this.sharesIn = "", this.touched = /* @__PURE__ */ new Set(), this.emit("order-placed", { marketId: e.marketId, outcomeId: this.outcomeId, kind: this.kind, side: this.side, request: a, result: c });
+        this.result = this.receipt(c, u, a), this.amount = "", this.sharesIn = "", this.sellShares = null, this.touched = /* @__PURE__ */ new Set(), this.emit("order-placed", { marketId: e.marketId, outcomeId: this.outcomeId, kind: this.kind, side: this.side, request: a, result: c });
       this.scheduleAccountRefresh(800);
     } catch (l) {
       l instanceof y && !l.isRetryable && (this.pending = null), l instanceof y && l.isAuth && (this.me = { state: "ready", data: null }, this.emit("auth-required", {}));
@@ -2149,7 +2378,7 @@ class Ze extends E {
       const a = [`${this.t("trade.receipt.shares")}: ${this.shares(i.filledShares)} @ ${this.price(i.averagePrice ?? null)}`];
       if (this.side === "buy") {
         const l = "amountSats" in s && s.amountSats ? s.amountSats : i.amountSats;
-        l && a.push(`${this.t("trade.receipt.spent")}: ${this.money(l)}`), a.push(this.t("trade.receipt.payout", { amount: this.money(C.sharesValueSats(i.filledShares, 1)), outcome: r }));
+        l && a.push(`${this.t("trade.receipt.spent")}: ${this.money(l)}`), a.push(this.t("trade.receipt.payout", { amount: this.money(this.winPayout(i.filledShares)), outcome: r }));
       } else i.proceedsSats && a.push(`${this.t("trade.receipt.received")}: ${this.money(i.proceedsSats)}`);
       return { ok: !0, title: this.t("trade.receipt.title"), text: this.t("trade.accepted"), lines: a };
     }
@@ -2162,7 +2391,7 @@ class Ze extends E {
       return this.loaded.state === "error" ? o`<div class="card">${this.renderError(this.loaded.error, () => {
         this.loadMarket();
       })}</div>` : this.marketId ? o`<div class="card" aria-busy="true"><div class="skeleton" style="height:320px"></div><span class="sr-only" role="status">${this.t("common.loading")}</span></div>` : o`<div class="card state">${this.t("market.select")}</div>`;
-    const e = this.selection(), s = this.me.state === "ready" && this.me.data === null, i = this.me.state === "ready" && this.me.data?.status === "FROZEN", r = t.status !== "open", a = r || !!e?.frozen || s || i, l = this.errors(), d = (f) => this.touched.has(f) ? l[f] : void 0, c = this.available(), u = this.heldShares(), m = this.side === "buy" ? "trade.submit.buy" : "trade.submit.sell";
+    const e = this.selection(), s = this.me.state === "ready" && this.me.data === null, i = this.me.state === "ready" && this.me.data?.status === "FROZEN", r = F(t) !== "open", a = r || !!e?.frozen || s || i, l = this.errors(), d = (f) => this.touched.has(f) ? l[f] : void 0, c = this.available(), u = this.heldShares(), m = this.side === "buy" ? "trade.submit.buy" : "trade.submit.sell";
     return o`<section class="card" part="root" aria-labelledby="tt">
       <form @submit=${(f) => {
       this.submit(f);
@@ -2180,14 +2409,14 @@ class Ze extends E {
     )}
         </div>
 
-        <div class="field">
-          <label for="kind">${this.t("trade.orderType")}</label>
-          <select id="kind" class="input" .value=${this.kind} @change=${(f) => this.set({ kind: f.target.value })}>
-            ${["market", "limit", "stopLimit", "stopMarket"].map((f) => o`<option value=${f} ?selected=${this.kind === f}>${this.t(`trade.type.${f}`)}</option>`)}
-          </select>
-        </div>
+        ${this.kinds.length > 1 ? o`<div class="field">
+              <label for="kind">${this.t("trade.orderType")}</label>
+              <select id="kind" class="input" .value=${this.kind} @change=${(f) => this.set({ kind: f.target.value })}>
+                ${this.kinds.map((f) => o`<option value=${f} ?selected=${this.kind === f}>${this.t(`trade.type.${f}`)}</option>`)}
+              </select>
+            </div>` : h}
 
-        ${this.kind === "market" && this.side === "buy" ? this.numberField("amount", this.t("trade.amount", { unit: this.kit.unit.isSats ? this.t("common.sats") : this.kit.unit.symbol ?? this.kit.unit.code }), this.amount, (f) => this.set({ amount: f }), d("amount"), c !== null && c > 0n ? () => this.set({ amount: this.kit.unit.fromSats(c) }) : null, this.kit.unit.decimals > 0 ? "decimal" : "numeric") : this.numberField("shares", this.t("trade.shares"), this.sharesIn, (f) => this.set({ sharesIn: f }), d("shares"), this.side === "sell" && u > 0 ? () => this.set({ sharesIn: String(u) }) : null, "decimal", u > 0 ? this.t("trade.youHold", { n: this.shares(u) }) : void 0)}
+        ${this.renderAmount(d("amount"), c, u)}
         ${this.renderQuick(u)}
 
         ${this.kind === "stopLimit" || this.kind === "stopMarket" || this.kind === "limit" ? o`<div class=${this.kind === "stopLimit" ? "two" : ""}>
@@ -2211,16 +2440,47 @@ class Ze extends E {
       </form>
     </section>`;
   }
-  /** Quick amounts: +100 / +1,000 / +10,000 sats for a market buy; 25 % / 50 % / all of the holding for a sell. */
+  /**
+   * The one input of the panel: an amount in the site's unit. Buy: what to spend; sell: what to
+   * receive; limit / stop: the order's value at its price. Never a number of shares.
+   */
+  renderAmount(t, e, s) {
+    const i = this.kit.unit.isSats ? this.t("common.sats") : this.kit.unit.symbol ?? this.kit.unit.code, r = this.kind !== "market" ? this.t("trade.amountOrder", { unit: i }) : this.side === "sell" ? this.t("trade.amountSell", { unit: i }) : this.t("trade.amount", { unit: i }), a = this.sellAllQuote?.data, l = this.side === "buy" ? e !== null && e > 0n ? () => this.set({ amount: this.kit.unit.fromSats(e) }, "amount") : null : this.kind === "market" && s >= 1 ? () => this.sellPart(1) : null, d = this.side === "sell" && this.kind === "market" && a ? this.t("trade.canReceive", { amount: this.money(a.amountSats) }) : void 0;
+    return this.numberField(
+      "amount",
+      r,
+      this.amount,
+      (c) => {
+        this.sellShares = null, this.set({ amount: c });
+      },
+      t,
+      l,
+      this.kit.unit.decimals > 0 ? "decimal" : "numeric",
+      d
+    );
+  }
+  /** Sells a part of the holding: exact whole shares, shown as what they pay (server quote). */
+  sellPart(t) {
+    const e = Math.floor(this.heldShares()), s = t >= 1 ? e : Math.floor(e * t);
+    if (s < 1) return;
+    this.set({ amount: "" }, "amount"), this.sellShares = s;
+    const i = this.quoteKey();
+    this.updateComplete.then(async () => {
+      for (let a = 0; a < 40 && this.quote?.key === i && this.quote.state === "loading"; a++) await new Promise((l) => setTimeout(l, 50));
+      const r = this.readyQuote();
+      r?.side === "sell" && this.sellShares === s && (this.amount = this.kit.unit.fromSats(BigInt(r.amountSats)));
+    });
+  }
+  /** Quick amounts: +100 / +1,000 / +10,000 for a buy; 25 % / 50 % / all of the holding for a market sell. */
   renderQuick(t) {
-    if (this.kind === "market" && this.side === "buy")
+    if (this.side === "buy")
       return o`<div class="quick" part="quick">${[100n, 1000n, 10000n].map((e) => o`<button type="button" class="btn sm" @click=${() => this.quickAdd(e)}>+${this.money(e, { compact: !0 })}</button>`)}</div>`;
-    if (this.side === "sell" && t > 0) {
-      const e = (s) => Math.floor(t * s * 100) / 100;
+    if (this.kind === "market" && t >= 1) {
+      const e = (i) => this.sellShares === i, s = Math.floor(t);
       return o`<div class="quick" part="quick">
-        <button type="button" class="btn sm" @click=${() => this.set({ sharesIn: String(e(0.25)) }, "shares")}>25%</button>
-        <button type="button" class="btn sm" @click=${() => this.set({ sharesIn: String(e(0.5)) }, "shares")}>50%</button>
-        <button type="button" class="btn sm" @click=${() => this.set({ sharesIn: String(t) }, "shares")}>${this.t("trade.all")}</button>
+        <button type="button" class="btn sm" aria-pressed=${e(Math.floor(s * 0.25)) ? "true" : "false"} @click=${() => this.sellPart(0.25)}>25%</button>
+        <button type="button" class="btn sm" aria-pressed=${e(Math.floor(s * 0.5)) ? "true" : "false"} @click=${() => this.sellPart(0.5)}>50%</button>
+        <button type="button" class="btn sm" aria-pressed=${e(s) ? "true" : "false"} @click=${() => this.sellPart(1)}>${this.t("trade.all")}</button>
       </div>`;
     }
     return h;
@@ -2293,11 +2553,11 @@ class Ze extends E {
     Object.assign(this, t), e && (this.touched = new Set(this.touched).add(e)), ("side" in t || "kind" in t || "outcomeId" in t) && (this.touched = /* @__PURE__ */ new Set()), this.result = null;
   }
 }
-w("predyx-trade", Ze);
-const Ge = 36e5, rt = 24 * Ge;
-class Qe extends E {
+w("predyx-trade", ss);
+const is = 36e5, it = 24 * is;
+class rs extends _ {
   constructor() {
-    super(), this.unsubscribe = null, this.offWatch = null, this.subscribedTo = null, this.sparkFor = null, this.clock = null, this.seq = 0, this.variant = "default", this.quickTrade = !1, this.noWatch = !1, this.noChange = !1, this.loaded = { state: "idle" }, this.livePrices = null, this.spark = null, this.watched = !1, this.tradeOutcome = null;
+    super(), this.unsubscribe = null, this.offWatch = null, this.subscribedTo = null, this.sparkFor = null, this.seen = null, this.clock = null, this.seq = 0, this.variant = "default", this.quickTrade = !1, this.noWatch = !1, this.noChange = !1, this.loaded = { state: "idle" }, this.livePrices = null, this.spark = null, this.watched = !1, this.tradeOutcome = null;
   }
   static {
     this.properties = {
@@ -2318,10 +2578,17 @@ class Qe extends E {
       tradeOutcome: { state: !0 }
     };
   }
+  /** Runs once the card is (nearly) on screen: a long list does not read a chart per card up front. */
+  whenVisible(t) {
+    if (this.seen?.disconnect(), typeof IntersectionObserver > "u") return t();
+    this.seen = new IntersectionObserver((e) => {
+      e.some((s) => s.isIntersecting) && (this.seen?.disconnect(), this.seen = null, t());
+    }, { rootMargin: "200px" }), this.seen.observe(this);
+  }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       :host {
         height: 100%;
@@ -2633,10 +2900,10 @@ class Qe extends E {
     ];
   }
   connectedCallback() {
-    super.connectedCallback(), this.watched = !1, this.offWatch = j.on(() => this.syncWatched()), this.clock = setInterval(() => this.requestUpdate(), 6e4), this.load();
+    super.connectedCallback(), this.watched = !1, this.offWatch = H.on(() => this.syncWatched()), this.clock = setInterval(() => this.requestUpdate(), 6e4), this.load();
   }
   disconnectedCallback() {
-    super.disconnectedCallback(), this.stopLive(), this.offWatch?.(), this.clock && clearInterval(this.clock);
+    super.disconnectedCallback(), this.seen?.disconnect(), this.seen = null, this.stopLive(), this.offWatch?.(), this.clock && clearInterval(this.clock);
   }
   onKitChanged() {
     super.onKitChanged(), this.stopLive(), this.load();
@@ -2652,11 +2919,11 @@ class Qe extends E {
     return !0;
   }
   onSiteEvent(t) {
-    !this.market && this.marketId && O(t) === this.marketId && this.load();
+    !this.market && this.marketId && P(t) === this.marketId && this.load();
   }
   syncWatched() {
     const t = this.m;
-    this.watched = !!t && j.has(t.marketId);
+    this.watched = !!t && H.has(t.marketId);
   }
   async load() {
     const t = ++this.seq;
@@ -2676,11 +2943,13 @@ class Qe extends E {
     if (this.syncWatched(), this.prices) this.livePrices = this.prices;
     else if (e.status !== "resolved")
       try {
-        const i = await this.api.prices(e.marketId);
+        const i = await this.kit.feed.get(e.marketId);
         t === this.seq && (this.livePrices = i);
       } catch {
       }
-    this.goLive(e), e.type === "binary" && e.status !== "resolved" && (this.variant === "spark" || !this.noChange && this.variant !== "quick") && this.sparkFor !== e.marketId && this.loadSpark(e, t);
+    this.goLive(e), e.type === "binary" && e.status !== "resolved" && this.variant === "spark" && this.sparkFor !== e.marketId && this.whenVisible(() => {
+      this.loadSpark(e, t);
+    });
   }
   goLive(t) {
     t.status !== "open" || this.subscribedTo === t.marketId || (this.stopLive(), this.subscribedTo = t.marketId, this.unsubscribe = this.kit.feed.subscribe(t.marketId, (e) => this.livePrices = e));
@@ -2724,18 +2993,18 @@ class Qe extends E {
     this.renderRoot.querySelector("dialog")?.close(), this.tradeOutcome = null;
   }
   toggleWatch(t, e) {
-    t.preventDefault(), t.stopPropagation(), this.watched = j.toggle(e.marketId);
+    t.preventDefault(), t.stopPropagation(), this.watched = H.toggle(e.marketId);
   }
   // ------------------------------------------------------------------ pieces
   /** At most one badge: resolved, closed/paused, last 24 hours, last week, first week. */
   badge(t) {
-    if (t.status !== "open") return this.renderStatus(t.status);
+    if (F(t) !== "open") return this.renderStatus(F(t));
     const e = Date.now(), s = t.endTime ? new Date(t.endTime).getTime() : null;
-    if (s !== null && s > e && s - e <= rt) {
+    if (s !== null && s > e && s - e <= it) {
       const i = Math.max(1, Math.floor((s - e) / 6e4)), r = i >= 60 ? this.t("card.badge.hoursLeft", { h: Math.floor(i / 60), m: i % 60 }) : this.t("card.badge.minutesLeft", { m: i });
       return o`<span class="chip urgent" part="badge">${r}</span>`;
     }
-    return s !== null && s > e && s - e <= 7 * rt ? o`<span class="chip soon" part="badge">${this.t("card.badge.daysLeft", { n: Math.ceil((s - e) / rt) })}</span>` : e - new Date(t.createdAt).getTime() <= 7 * rt ? o`<span class="chip new" part="badge">${this.t("card.badge.new")}</span>` : h;
+    return s !== null && s > e && s - e <= 7 * it ? o`<span class="chip soon" part="badge">${this.t("card.badge.daysLeft", { n: Math.ceil((s - e) / it) })}</span>` : e - new Date(t.createdAt).getTime() <= 7 * it ? o`<span class="chip new" part="badge">${this.t("card.badge.new")}</span>` : h;
   }
   watchButton(t) {
     if (this.noWatch) return h;
@@ -2745,9 +3014,9 @@ class Qe extends E {
     </button>`;
   }
   renderMeta(t) {
-    const e = this.badge(t), s = this.variant === "quick" && e !== h ? h : o`<span>${this.t("card.volume", { amount: this.money(t.volumeSats, { compact: !0 }) })}</span>`;
+    const e = this.badge(t), s = this.variant === "quick" && e !== h ? h : o`<span>${this.t("card.volume", { amount: this.money(ht(t, this.livePrices).volumeSats, { compact: !0 }) })}</span>`;
     return o`<div class="meta">
-      <span class="tag">${t.categories[0] ? z(t.categories[0]) : this.t(t.type === "binary" ? "markets.filter.binary" : "markets.filter.multiple")}</span>
+      <span class="tag">${t.categories[0] ? B(t.categories[0]) : this.t(t.type === "binary" ? "markets.filter.binary" : "markets.filter.multiple")}</span>
       ${e}
       <span class="sp"></span>
       ${s}
@@ -2760,7 +3029,8 @@ class Qe extends E {
   }
   /** Change of the first outcome over the last day, from the chart and the live price. */
   dayChange(t) {
-    return !this.spark || this.spark.length < 1 ? null : (this.priceOf(t.outcomes[0]?.outcomeId ?? "") ?? this.spark.at(-1)) - this.spark[0];
+    const e = t.outcomes[0]?.outcomeId ?? "", s = this.livePrices?.outcomes?.find((r) => r.outcomeId === e)?.change1d;
+    return typeof s == "number" && Number.isFinite(s) ? s : !this.spark || this.spark.length < 1 ? null : (this.priceOf(t.outcomes[0]?.outcomeId ?? "") ?? this.spark.at(-1)) - this.spark[0];
   }
   renderDelta(t) {
     if (this.noChange) return h;
@@ -2780,7 +3050,7 @@ class Qe extends E {
     const s = this.ranked(t), i = s.slice(0, e);
     return o`<div class="bars" part="outcomes">
       ${i.map(({ o: r, i: a, price: l }) => {
-      const d = /^other$/i.test(r.title), c = d ? "var(--p-muted)" : t.type === "binary" ? ct(a) : ct(0), u = t.status === "resolved" && t.winningOutcomeId === r.outcomeId;
+      const d = /^other$/i.test(r.title), c = d ? "var(--p-muted)" : t.type === "binary" ? dt(a) : dt(0), u = t.status === "resolved" && t.winningOutcomeId === r.outcomeId;
       return o`<div class="bar-row ${d ? "other" : ""}">
           <span class="n ${u ? "win" : ""}" title=${r.title}>${u ? "✓ " : ""}${r.title}</span>
           <span class="track" aria-hidden="true"><span style="width:${Math.round((l ?? 0) * 100)}%;background:${c}"></span></span>
@@ -2804,7 +3074,7 @@ class Qe extends E {
       ${this.renderMeta(t)} ${this.renderTitle(t)} ${this.renderChance(t)} ${this.renderBars(t, this.maxOutcomes ?? 3)}
       ${this.renderEnded(t) ?? h}
       <div class="foot">
-        <span>${this.t("markets.traders", { n: t.traderCount })}</span>
+        <span>${this.t("markets.traders", { n: ht(t, this.livePrices).traderCount })}</span>
         ${t.endTime ? o`<span>${this.t(e ? "markets.ended" : "markets.ends", { when: this.relative(t.endTime) })}</span>` : h}
       </div>
     </article>`;
@@ -2823,11 +3093,11 @@ class Qe extends E {
     if (!t || t.length < 2) return o`<svg class="spark" viewBox="0 0 100 30" aria-hidden="true"></svg>`;
     const e = Math.min(...t), i = Math.max(...t) - e || 0.01, r = t.map((l, d) => `${(d / (t.length - 1) * 100).toFixed(1)},${(28 - (l - e) / i * 26).toFixed(1)}`).join(" "), a = t.at(-1) >= t[0];
     return o`<svg class="spark" part="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
-      ${q`<polyline points=${r} fill="none" stroke=${a ? "var(--p-positive)" : "var(--p-negative)"} stroke-width="1.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`}
+      ${R`<polyline points=${r} fill="none" stroke=${a ? "var(--p-positive)" : "var(--p-negative)"} stroke-width="1.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`}
     </svg>`;
   }
   renderFeatured(t) {
-    const e = this.marketUrl(t), s = [t.categories[0] ? z(t.categories[0]) : null, this.t("card.volume", { amount: this.money(t.volumeSats, { compact: !0 }) }), t.endTime ? this.t("markets.ends", { when: this.date(t.endTime) }) : null].filter(Boolean).join(" · ");
+    const e = this.marketUrl(t), s = [t.categories[0] ? B(t.categories[0]) : null, this.t("card.volume", { amount: this.money(t.volumeSats, { compact: !0 }) }), t.endTime ? this.t("markets.ends", { when: this.date(t.endTime) }) : null].filter(Boolean).join(" · ");
     return o`<article class="card c" part="card">
       <div class="hero-meta"><span class="flag">${this.t("card.featured")}</span><span>${s}</span>${this.badge(t)}<span style="flex:1"></span>${this.watchButton(t)}</div>
       ${this.renderTitle(t)} ${t.type === "binary" ? this.renderChance(t) : h} ${this.renderBars(t, this.maxOutcomes ?? 4)} ${this.renderEnded(t) ?? h}
@@ -2860,11 +3130,11 @@ class Qe extends E {
     return o`${e}${this.renderDialog(t)}`;
   }
 }
-w("predyx-market-card", Qe);
-const Xe = ["trending", "newest", "ending", "volume"], ts = { trending: "markets.sort.trending", newest: "markets.sort.newest", ending: "markets.sort.ending", volume: "markets.sort.highStakes" }, es = [7, 30, 90], ss = [1e4, 5e4, 1e5, 1e6], is = 864e5;
-class rs extends E {
+w("predyx-market-card", rs);
+const as = ["trending", "newest", "ending", "volume"], os = { trending: "markets.sort.trending", newest: "markets.sort.newest", ending: "markets.sort.ending", volume: "markets.sort.highStakes" }, ns = [7, 30, 90], ls = [1e4, 5e4, 1e5, 1e6], ds = 864e5;
+class cs extends _ {
   constructor() {
-    super(), this.seq = 0, this.soon = null, this.observer = null, this.timer = null, this.paused = !1, this.offWatch = null, this.shownCount = 0, this.status = "open", this.sort = "trending", this.limit = 50, this.noSearch = !1, this.noFilters = !1, this.noHeader = !1, this.layout = "grid", this.card = "default", this.query = "", this.category = null, this.watchlist = !1, this.infinite = !1, this.autoplay = 7e3, this.quickTrade = !1, this.hideEmpty = !1, this.list = { state: "idle" }, this.prices = /* @__PURE__ */ new Map(), this.moreLoading = !1, this.slide = 0, this.watchedIds = [];
+    super(), this.seq = 0, this.soon = null, this.searchTimer = null, this.observer = null, this.timer = null, this.paused = !1, this.offWatch = null, this.allCategories = null, this.shownCount = 0, this.status = "open", this.sort = "trending", this.limit = 50, this.noSearch = !1, this.noFilters = !1, this.noHeader = !1, this.layout = "grid", this.card = "default", this.query = "", this.category = null, this.watchlist = !1, this.infinite = !1, this.autoplay = 7e3, this.quickTrade = !1, this.hideEmpty = !1, this.list = { state: "idle" }, this.prices = /* @__PURE__ */ new Map(), this.moreLoading = !1, this.slide = 0, this.watchedIds = [];
   }
   static {
     this.properties = {
@@ -2900,8 +3170,8 @@ class rs extends E {
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       header {
         display: grid;
@@ -3099,7 +3369,7 @@ class rs extends E {
     ];
   }
   connectedCallback() {
-    super.connectedCallback(), this.watchedIds = j.ids(), this.offWatch = j.on(() => this.watchedIds = j.ids()), this.load();
+    super.connectedCallback(), this.watchedIds = H.ids(), this.offWatch = H.on(() => this.watchedIds = H.ids()), this.load();
   }
   disconnectedCallback() {
     super.disconnectedCallback(), this.observer?.disconnect(), this.offWatch?.(), this.timer && clearInterval(this.timer), this.timer = null;
@@ -3110,6 +3380,10 @@ class rs extends E {
   // willUpdate, not updated: state set here is part of this render, not a second update.
   willUpdate(t) {
     super.willUpdate(t), t.has("status") && t.get("status") !== void 0 && this.load();
+    for (const e of ["sort", "category", "type"]) t.has(e) && t.get(e) !== void 0 && this.load(!0);
+    t.has("query") && t.get("query") !== void 0 && (this.searchTimer && clearTimeout(this.searchTimer), this.searchTimer = setTimeout(() => {
+      this.load(!0);
+    }, 300));
   }
   updated(t) {
     super.updated(t), this.watchEnd(), this.runCarousel();
@@ -3118,16 +3392,24 @@ class rs extends E {
     return !0;
   }
   onSiteEvent(t) {
-    O(t) && (this.soon && clearTimeout(this.soon), this.soon = setTimeout(() => {
+    P(t) && (this.soon && clearTimeout(this.soon), this.soon = setTimeout(() => {
       this.load(!0);
     }, 500));
   }
-  /** Reloads the list from the first page; `quiet` keeps the current cards meanwhile. */
+  async loadCategories() {
+    if (!(this.noFilters || this.allCategories))
+      try {
+        const { categories: t } = await this.api.categories();
+        this.allCategories = (t ?? []).filter((e) => e.openMarketCount > 0 || this.status !== "open").map((e) => e.slug).sort(), this.requestUpdate();
+      } catch {
+      }
+  }
   async load(t = !1) {
+    this.loadCategories();
     const e = ++this.seq;
     (!t || this.list.state !== "ready") && (this.list = { state: "loading" });
     try {
-      const s = await this.api.markets({ status: this.status, limit: this.limit });
+      const s = await this.api.markets(this.serverQuery());
       if (e !== this.seq) return;
       this.list = { state: "ready", data: { markets: s.markets ?? [], nextCursor: s.nextCursor ?? null } }, this.loadPrices(s.markets ?? [], e);
     } catch (s) {
@@ -3139,7 +3421,7 @@ class rs extends E {
     const t = this.seq;
     this.moreLoading = !0;
     try {
-      const e = await this.api.markets({ status: this.status, limit: this.limit, cursor: this.list.data.nextCursor });
+      const e = await this.api.markets({ ...this.serverQuery(), cursor: this.list.data.nextCursor });
       if (t !== this.seq || this.list.state !== "ready") return;
       this.list = { state: "ready", data: { markets: [...this.list.data.markets, ...e.markets ?? []], nextCursor: e.nextCursor ?? null } }, this.loadPrices(e.markets ?? [], t);
     } catch (e) {
@@ -3148,12 +3430,31 @@ class rs extends E {
       this.moreLoading = !1;
     }
   }
-  /** The list answer has no prices; read them per market, a few at a time. */
+  /**
+   * Filtering, search and sort run on the server, so a filtered or sorted view covers the whole
+   * catalogue and pages on. With `max` only that many (plus the one left out) are asked for.
+   */
+  serverQuery() {
+    const t = this.max ? Math.min(100, this.max + (this.exclude ? 1 : 0)) : this.limit;
+    return {
+      status: this.status,
+      sort: this.sort,
+      category: this.category ?? void 0,
+      type: this.type,
+      q: this.query.trim() || void 0,
+      limit: t
+    };
+  }
+  /**
+   * Prices of the markets this list shows, from the shared feed: every list and card on the page
+   * that needs prices gets them in one bulk request (50 markets per call), then live.
+   */
   async loadPrices(t, e) {
-    await W(t.filter((s) => s.status !== "resolved"), 4, async (s) => {
-      const i = await this.api.prices(s.marketId);
-      e === this.seq && (this.prices = new Map(this.prices).set(s.marketId, i));
-    });
+    const i = (this.max ? t.slice(0, this.max + 1) : t).filter((l) => l.status !== "resolved"), r = await Promise.allSettled(i.map((l) => this.kit.feed.get(l.marketId)));
+    if (e !== this.seq) return;
+    const a = new Map(this.prices);
+    for (const l of r) l.status === "fulfilled" && a.set(l.value.marketId, l.value);
+    this.prices = a;
   }
   /** `infinite`: the next page loads when the end of the list scrolls into view. */
   watchEnd() {
@@ -3169,22 +3470,27 @@ class rs extends E {
     e > 0 && (this.slide = (this.slide + t + e) % e);
   }
   visible(t) {
-    const e = this.query.trim().toLocaleLowerCase(this.loc), s = Date.now(), i = (d) => d.endTime ? new Date(d.endTime).getTime() : 1 / 0, r = (d) => BigInt(d.volumeSats || "0"), a = t.filter(
-      (d) => (
+    const e = Date.now(), s = (a) => a.endTime ? new Date(a.endTime).getTime() : 1 / 0, i = (a) => BigInt(a.volumeSats || "0"), r = t.filter(
+      (a) => (
         // The status filter is also applied here, in case a backend ignores it.
-        (this.status === "all" || this.status === "resolved" == (d.status === "resolved")) && (!this.category || d.categories.includes(this.category)) && (!this.type || d.type === this.type) && (!this.exclude || d.marketId !== this.exclude) && (!this.watchlist || this.watchedIds.includes(d.marketId)) && (!this.endsWithin || i(d) >= s && i(d) <= s + this.endsWithin * is) && (!this.minVolume || r(d) >= BigInt(Math.floor(this.minVolume))) && (!e || d.title.toLocaleLowerCase(this.loc).includes(e) || d.outcomes.some((c) => c.title.toLocaleLowerCase(this.loc).includes(e)) || d.categories.some((c) => c.toLocaleLowerCase(this.loc).includes(e)))
+        (this.status === "all" || this.status === "resolved" == (a.status === "resolved")) && (!this.category || a.categories.includes(this.category)) && (!this.type || a.type === this.type) && (!this.exclude || a.marketId !== this.exclude) && (!this.watchlist || this.watchedIds.includes(a.marketId)) && (!this.endsWithin || s(a) >= e && s(a) <= e + this.endsWithin * ds) && // search runs on the server (q=…)
+        (!this.minVolume || i(a) >= BigInt(Math.floor(this.minVolume)))
       )
-    ), l = (d, c) => r(c) > r(d) ? 1 : r(c) < r(d) ? -1 : 0;
-    return this.sort === "volume" ? a.sort(l) : this.sort === "trending" ? a.sort((d, c) => c.traderCount - d.traderCount || l(d, c)) : this.sort === "ending" ? a.sort((d, c) => (i(d) < s ? 1 / 0 : i(d)) - (i(c) < s ? 1 / 0 : i(c))) : a.sort((d, c) => new Date(c.createdAt).getTime() - new Date(d.createdAt).getTime()), this.max ? a.slice(0, this.max) : a;
+    );
+    return this.max ? r.slice(0, this.max) : r;
   }
   get filtered() {
     return !!(this.query || this.category || this.type || this.endsWithin || this.minVolume || this.watchlist);
+  }
+  /** Filters only the browser applies (the API has no such parameter): paging stops under them. */
+  get filteredHere() {
+    return !!(this.endsWithin || this.minVolume || this.watchlist);
   }
   resetFilters() {
     this.query = "", this.category = null, this.type = void 0, this.endsWithin = void 0, this.minVolume = void 0, this.watchlist = !1;
   }
   render() {
-    const t = this.list.state === "ready" ? this.list.data : null, e = t ? [...new Set(t.markets.flatMap((i) => i.categories))].sort() : [], s = t ? this.visible(t.markets) : [];
+    const t = this.list.state === "ready" ? this.list.data : null, e = this.allCategories ?? (t ? [...new Set(t.markets.flatMap((i) => i.categories))].sort() : []), s = t ? this.visible(t.markets) : [];
     return this.shownCount = s.length, this.slide >= s.length && (this.slide = 0), this.hideEmpty && this.list.state !== "loading" && this.list.state !== "idle" && s.length === 0 ? h : o`
       <section part="root" aria-labelledby="h" aria-busy=${this.list.state === "loading" ? "true" : "false"}>
         ${this.noHeader ? h : this.renderHeader(t, e, s)}
@@ -3210,7 +3516,7 @@ class rs extends E {
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
                   <input id="q" class="input" type="search" part="search" placeholder=${this.t("markets.searchPlaceholder")} .value=${this.query} @input=${(r) => this.query = r.target.value} />
                 </div>`}
-            ${this.noFilters ? h : o`<div class="field">${i(this.t("markets.sort"), this.sort, Xe.map((r) => [r, this.t(ts[r])]), (r) => this.sort = r)}</div>`}
+            ${this.noFilters ? h : o`<div class="field">${i(this.t("markets.sort"), this.sort, as.map((r) => [r, this.t(os[r])]), (r) => this.sort = r)}</div>`}
           </div>`}
       ${this.noFilters ? h : o`<div class="filters">
               <div class="tabs" role="group" aria-label=${this.t("markets.status")}>
@@ -3220,13 +3526,13 @@ class rs extends E {
               </div>
               ${e.length > 1 ? o`<div class="chips" role="group" aria-label=${this.t("markets.categories")}>
                     <button type="button" class="chip" aria-pressed=${this.category ? "false" : "true"} @click=${() => this.category = null}>${this.t("markets.allCategories")}</button>
-                    ${e.map((r) => o`<button type="button" class="chip" aria-pressed=${this.category === r ? "true" : "false"} @click=${() => this.category = this.category === r ? null : r}>${z(r)}</button>`)}
+                    ${e.map((r) => o`<button type="button" class="chip" aria-pressed=${this.category === r ? "true" : "false"} @click=${() => this.category = this.category === r ? null : r}>${B(r)}</button>`)}
                   </div>` : h}
             </div>
             <div class="more-filters" part="filters">
-              ${i(this.t("markets.filter.endsWithin"), String(this.endsWithin ?? ""), [["", this.t("markets.filter.anyTime")], ...es.map((r) => [String(r), this.t("markets.filter.days", { n: r })])], (r) => this.endsWithin = r ? Number(r) : void 0)}
+              ${i(this.t("markets.filter.endsWithin"), String(this.endsWithin ?? ""), [["", this.t("markets.filter.anyTime")], ...ns.map((r) => [String(r), this.t("markets.filter.days", { n: r })])], (r) => this.endsWithin = r ? Number(r) : void 0)}
               ${i(this.t("markets.filter.type"), this.type ?? "", [["", this.t("markets.filter.anyType")], ["binary", this.t("markets.filter.binary")], ["multiple", this.t("markets.filter.multiple")]], (r) => this.type = r || void 0)}
-              ${i(this.t("markets.filter.minVolume"), String(this.minVolume ?? ""), [["", this.t("markets.filter.anyVolume")], ...ss.map((r) => [String(r), `≥ ${this.money(r, { compact: !0 })}`])], (r) => this.minVolume = r ? Number(r) : void 0)}
+              ${i(this.t("markets.filter.minVolume"), String(this.minVolume ?? ""), [["", this.t("markets.filter.anyVolume")], ...ls.map((r) => [String(r), `≥ ${this.money(r, { compact: !0 })}`])], (r) => this.minVolume = r ? Number(r) : void 0)}
               <button type="button" class="chip" aria-pressed=${this.watchlist ? "true" : "false"} @click=${() => this.watchlist = !this.watchlist}>★ ${this.t("markets.filter.watchlist")}</button>
               <div class="tabs sm" role="group" aria-label=${this.t("markets.layout")}>
                 ${["grid", "table"].map((r) => o`<button type="button" aria-pressed=${this.layout === r ? "true" : "false"} @click=${() => this.layout = r}>${this.t(`markets.layout.${r}`)}</button>`)}
@@ -3248,7 +3554,7 @@ class rs extends E {
     if (!t || t.markets.length === 0) return o`<div class="state" part="empty"><p>${this.t("markets.empty")}</p></div>`;
     if (e.length === 0)
       return o`<div class="state" part="empty"><p>${this.t("markets.noMatch")}</p>${this.filtered && !this.noFilters ? o`<button type="button" class="btn sm" @click=${() => this.resetFilters()}>${this.t("markets.filter.reset")}</button>` : h}</div>`;
-    const i = t.nextCursor && !this.max && !this.filtered;
+    const i = t.nextCursor && !this.max && !this.filteredHere;
     return o`
       ${this.layout === "table" ? this.renderTable(e) : this.layout === "carousel" ? this.renderCarousel(e) : o`<ul part="list" class=${s ? "single" : ""}>${e.map((r) => o`<li>${this.card_(r)}</li>`)}</ul>`}
       ${i ? this.infinite ? o`<div class="end more" aria-hidden=${this.moreLoading ? "false" : "true"}>${this.moreLoading ? o`<span class="muted small">${this.t("common.loading")}</span>` : h}</div>` : o`<div class="more"><button class="btn" ?disabled=${this.moreLoading} @click=${() => {
@@ -3306,7 +3612,7 @@ class rs extends E {
       <tbody>
         ${t.map(
       (i) => o`<tr>
-            <td class="t">${i.categories[0] ? o`<span class="tag">${z(i.categories[0])}</span>` : h}${s(i)} ${i.status !== "open" ? this.renderStatus(i.status) : h}</td>
+            <td class="t">${i.categories[0] ? o`<span class="tag">${B(i.categories[0])}</span>` : h}${s(i)} ${i.status !== "open" ? this.renderStatus(i.status) : h}</td>
             <td class="num">${e(i)}</td>
             <td class="r num">${this.money(i.volumeSats, { compact: !0 })}</td>
             <td class="r num">${i.traderCount}</td>
@@ -3317,9 +3623,9 @@ class rs extends E {
     </table></div>`;
   }
 }
-w("predyx-markets", rs);
-const G = 220, I = { top: 12, right: 44, bottom: 24, left: 8 };
-class as extends F {
+w("predyx-markets", cs);
+const Y = 220, I = { top: 12, right: 44, bottom: 24, left: 8 };
+class hs extends D {
   constructor() {
     super(), this.ro = null, this.series = [], this.locale = "en", this.label = "", this.emptyText = "", this.priceFormat = "percent", this.width = 600, this.cursor = null;
   }
@@ -3391,7 +3697,7 @@ class as extends F {
     .empty {
       display: grid;
       place-items: center;
-      height: ${G}px;
+      height: ${Y}px;
       color: var(--p-muted, #5b6475);
       font-size: 0.9em;
       border: 1px dashed var(--p-border, #dfe3ea);
@@ -3430,16 +3736,16 @@ class as extends F {
     for (const b of t) for (const x of b.points)
       a = Math.min(a, x.p), l = Math.max(l, x.p);
     a = Math.max(0, Math.floor((a - 0.05) * 20) / 20), l = Math.min(1, Math.ceil((l + 0.05) * 20) / 20), l - a < 0.1 && (l = Math.min(1, a + 0.1), a = Math.max(0, l - 0.1));
-    const d = e - I.left - I.right, c = G - I.top - I.bottom, u = (b) => I.left + (r === i ? d : (b - i) / (r - i) * d), m = (b) => I.top + (1 - (b - a) / (l - a)) * c, f = [0, 0.25, 0.5, 0.75, 1].map((b) => a + (l - a) * b), p = r - i, v = new Intl.DateTimeFormat(this.locale, p < 2 * 86400 ? { hour: "2-digit", minute: "2-digit" } : p < 400 * 86400 ? { month: "short", day: "numeric" } : { year: "numeric", month: "short" }), g = p > 0 ? [0, 1 / 3, 2 / 3, 1].map((b) => i + p * b) : [i], $ = this.cursor, S = $ !== null ? s[Math.max(0, Math.min(s.length - 1, $))] : void 0, J = (b) => {
+    const d = e - I.left - I.right, c = Y - I.top - I.bottom, u = (b) => I.left + (r === i ? d : (b - i) / (r - i) * d), m = (b) => I.top + (1 - (b - a) / (l - a)) * c, f = [0, 0.25, 0.5, 0.75, 1].map((b) => a + (l - a) * b), p = r - i, v = new Intl.DateTimeFormat(this.locale, p < 2 * 86400 ? { hour: "2-digit", minute: "2-digit" } : p < 400 * 86400 ? { month: "short", day: "numeric" } : { year: "numeric", month: "short" }), g = p > 0 ? [0, 1 / 3, 2 / 3, 1].map((b) => i + p * b) : [i], $ = this.cursor, S = $ !== null ? s[Math.max(0, Math.min(s.length - 1, $))] : void 0, V = (b) => {
       let x = "";
-      return b.points.forEach((_t, ae) => {
-        const Tt = u(_t.t).toFixed(1), Et = m(_t.p).toFixed(1);
-        ae === 0 ? x += `M${Tt},${Et}` : x += `H${Tt}V${Et}`;
+      return b.points.forEach((Mt, ne) => {
+        const _t = u(Mt.t).toFixed(1), Et = m(Mt.p).toFixed(1);
+        ne === 0 ? x += `M${_t},${Et}` : x += `H${_t}V${Et}`;
       }), b.points.at(-1).t < r && (x += `H${u(r).toFixed(1)}`), x;
     };
     return o`
       <svg
-        viewBox="0 0 ${e} ${G}"
+        viewBox="0 0 ${e} ${Y}"
         role="img"
         tabindex="0"
         aria-label=${this.label}
@@ -3449,15 +3755,15 @@ class as extends F {
         @blur=${() => this.cursor = null}
       >
         ${f.map(
-      (b) => q`<line class="grid" x1=${I.left} x2=${e - I.right} y1=${m(b)} y2=${m(b)}></line>
+      (b) => R`<line class="grid" x1=${I.left} x2=${e - I.right} y1=${m(b)} y2=${m(b)}></line>
             <text class="axis" x=${e - I.right + 6} y=${m(b) + 4}>${yt(b, this.locale, this.priceFormat)}</text>`
     )}
-        ${g.map((b, x) => q`<text class="axis" x=${u(b)} y=${G - 6} text-anchor=${x === 0 ? "start" : x === g.length - 1 ? "end" : "middle"}>${v.format(new Date(b * 1e3))}</text>`)}
-        ${t.map((b) => q`<path d=${J(b)} fill="none" stroke=${b.color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>`)}
-        ${S !== void 0 ? q`<line class="cross" x1=${u(S)} x2=${u(S)} y1=${I.top} y2=${G - I.bottom}></line>
+        ${g.map((b, x) => R`<text class="axis" x=${u(b)} y=${Y - 6} text-anchor=${x === 0 ? "start" : x === g.length - 1 ? "end" : "middle"}>${v.format(new Date(b * 1e3))}</text>`)}
+        ${t.map((b) => R`<path d=${V(b)} fill="none" stroke=${b.color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>`)}
+        ${S !== void 0 ? R`<line class="cross" x1=${u(S)} x2=${u(S)} y1=${I.top} y2=${Y - I.bottom}></line>
             ${t.map((b) => {
       const x = this.valueAt(b, S);
-      return x === null ? h : q`<circle cx=${u(S)} cy=${m(x)} r="4" fill=${b.color} stroke="var(--p-surface, #fff)" stroke-width="2"></circle>`;
+      return x === null ? h : R`<circle cx=${u(S)} cy=${m(x)} r="4" fill=${b.color} stroke="var(--p-surface, #fff)" stroke-width="2"></circle>`;
     })}` : h}
       </svg>
       ${S !== void 0 ? o`<div class="tip" style="left:${Math.min(Math.max(u(S) / e, 0.15), 0.85) * 100}%" aria-live="polite">
@@ -3489,11 +3795,11 @@ class as extends F {
     r !== null && (t.preventDefault(), this.cursor = r);
   }
 }
-w("predyx-chart", as);
-const os = ["15m", "1d", "1w", "1m", "1y", "all"];
-class ns extends E {
+w("predyx-chart", hs);
+const us = ["15m", "1d", "1w", "1m", "1y", "all"];
+class ps extends _ {
   constructor() {
-    super(), this.seq = 0, this.unsubscribe = null, this.offMode = null, this.bookTimer = null, this.period = "1d", this.noTrade = !1, this.noBook = !1, this.market = { state: "idle" }, this.prices = null, this.chart = { state: "idle" }, this.book = { state: "idle" }, this.feedMode = "off", this.trades = [];
+    super(), this.seq = 0, this.unsubscribe = null, this.offMode = null, this.bookTimer = null, this.resizer = null, this.period = "1d", this.noTrade = !1, this.noBook = !1, this.market = { state: "idle" }, this.prices = null, this.chart = { state: "idle" }, this.book = { state: "idle" }, this.feedMode = "off", this.trades = [], this.narrow = !1, this.sheetOpen = !1;
   }
   static {
     this.properties = {
@@ -3507,13 +3813,15 @@ class ns extends E {
       chart: { state: !0 },
       book: { state: !0 },
       feedMode: { state: !0 },
-      trades: { state: !0 }
+      trades: { state: !0 },
+      narrow: { state: !0 },
+      sheetOpen: { state: !0 }
     };
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       .layout {
         display: grid;
@@ -3529,6 +3837,73 @@ class ns extends E {
           position: sticky;
           top: calc(var(--p-space) * 2);
         }
+      }
+      .dock {
+        position: sticky;
+        bottom: 0;
+        z-index: 5;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: var(--p-space);
+        padding: var(--p-space) 0 calc(var(--p-space) + env(safe-area-inset-bottom, 0px));
+        background: linear-gradient(to top, var(--p-bg, #fff) 75%, transparent);
+      }
+      .dock .btn {
+        min-height: 48px;
+        display: flex;
+        justify-content: space-between;
+        gap: var(--p-space);
+        font-weight: 600;
+      }
+      .dock .btn.buy {
+        background: var(--p-positive);
+        border-color: var(--p-positive);
+        color: var(--p-on-positive, #fff);
+      }
+      .dock .btn.sell {
+        background: var(--p-negative);
+        border-color: var(--p-negative);
+        color: var(--p-on-negative, #fff);
+      }
+      dialog.sheet {
+        margin: auto 0 0 0;
+        width: 100%;
+        max-width: 100%;
+        max-height: 88vh;
+        overflow: auto;
+        border: 0;
+        border-radius: 16px 16px 0 0;
+        padding: calc(var(--p-space) * 1.5) var(--p-space) calc(var(--p-space) * 2 + env(safe-area-inset-bottom, 0px));
+        background: var(--p-bg, #fff);
+        color: inherit;
+      }
+      dialog.sheet::backdrop {
+        background: rgb(0 0 0 / 0.45);
+      }
+      dialog.sheet {
+        box-sizing: border-box;
+      }
+      dialog.sheet .sheet-head {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        margin-bottom: var(--p-space);
+      }
+      dialog.sheet .grab {
+        grid-column: 2;
+        width: 40px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--p-border, #ccc);
+      }
+      dialog.sheet .sheet-head .btn {
+        grid-column: 3;
+        justify-self: end;
+      }
+      dialog.sheet predyx-trade {
+        display: block;
+        width: 100%;
       }
       .main {
         display: grid;
@@ -3732,10 +4107,10 @@ class ns extends E {
     ];
   }
   connectedCallback() {
-    super.connectedCallback(), this.offMode = this.kit.feed.onMode((t) => this.feedMode = t), this.marketId && this.market.state === "idle" && this.load();
+    super.connectedCallback(), this.offMode = this.kit.feed.onMode((t) => this.feedMode = t), this.marketId && this.market.state === "idle" && this.load(), this.watchWidth();
   }
   disconnectedCallback() {
-    super.disconnectedCallback(), this.unsubscribe?.(), this.unsubscribe = null, this.offMode?.(), this.bookTimer && clearTimeout(this.bookTimer);
+    super.disconnectedCallback(), this.unsubscribe?.(), this.unsubscribe = null, this.offMode?.(), this.bookTimer && clearTimeout(this.bookTimer), this.resizer?.disconnect(), this.resizer = null;
   }
   onKitChanged() {
     super.onKitChanged(), this.offMode?.(), this.offMode = this.kit.feed.onMode((t) => this.feedMode = t), this.load();
@@ -3750,7 +4125,7 @@ class ns extends E {
     return !0;
   }
   onSiteEvent(t) {
-    this.marketId && O(t) === this.marketId && this.refreshMarket();
+    this.marketId && P(t) === this.marketId && this.refreshMarket();
   }
   /** The market itself again (status, end date, winner), keeping chart and book. */
   async refreshMarket() {
@@ -3771,7 +4146,7 @@ class ns extends E {
     }
     this.market = { state: "loading" }, this.chart = { state: "loading" };
     try {
-      const [s, i] = await Promise.all([this.api.market(t), this.api.prices(t).catch(() => null)]);
+      const [s, i] = await Promise.all([this.api.market(t), this.kit.feed.get(t).catch(() => null)]);
       if (e !== this.seq) return;
       this.market = { state: "ready", data: s }, this.prices = i, (!this.outcomeId || !s.outcomes.some((r) => r.outcomeId === this.outcomeId || r.noOutcomeId === this.outcomeId)) && (this.outcomeId = s.outcomes[0]?.outcomeId), this.emit("market-loaded", { market: s }), this.feedMode = this.kit.feed.mode, this.unsubscribe = this.kit.feed.subscribe(t, (r) => this.onPrices(r), {
         onTrade: (r) => this.trades = [r, ...this.trades].slice(0, 20),
@@ -3853,28 +4228,65 @@ class ns extends E {
         </div>
         <span class="sr-only" role="status">${this.t("common.loading")}</span>
       </div>`;
-    const t = this.market.data, e = !this.noTrade;
+    const t = this.market.data, e = !this.noTrade, s = o`<predyx-trade
+      part="trade"
+      .market=${t}
+      .livePrices=${this.prices}
+      .outcomeId=${this.outcomeId}
+      .locale=${this.locale}
+      .baseUrl=${this.baseUrl}
+      .theme=${this.theme}
+      @predyx-outcome-change=${(r) => this.selectOutcome(r.detail.outcomeId)}
+      @predyx-order-placed=${() => this.closeSheet()}
+    ></predyx-trade>`, i = e && this.narrow;
     return o`
-      <div class="layout ${e ? "with-trade" : ""}" part="root">
+      <div class="layout ${e && !i ? "with-trade" : ""}" part="root">
         <div class="main">
           ${this.renderHead(t)} ${this.renderOutcomes(t)} ${this.renderChart(t)} ${this.renderBook(t)} ${this.renderTrades(t)}
           ${this.renderAbout(t)}
         </div>
-        ${e ? o`<div class="side">
-              <predyx-trade
-                part="trade"
-                .market=${t}
-                .livePrices=${this.prices}
-                .outcomeId=${this.outcomeId}
-                .locale=${this.locale}
-                .baseUrl=${this.baseUrl}
-                .theme=${this.theme}
-                @predyx-outcome-change=${(s) => this.selectOutcome(s.detail.outcomeId)}
-              ></predyx-trade>
-              <slot name="aside"></slot>
-            </div>` : h}
+        ${e && !i ? o`<div class="side">${s}<slot name="aside"></slot></div>` : h}
+        ${i ? this.renderDock(t) : h}
       </div>
+      ${i ? o`<dialog class="sheet" part="trade-sheet" aria-label=${this.t("trade.title")} @close=${() => this.sheetOpen = !1} @click=${(r) => r.target === r.currentTarget && this.closeSheet()}>
+            <div class="sheet-head"><span class="grab" aria-hidden="true"></span><button type="button" class="btn sm" @click=${() => this.closeSheet()}>${this.t("common.close")}</button></div>
+            ${s}
+          </dialog>` : h}
     `;
+  }
+  /** The bottom bar on a phone: one button per outcome (binary: Yes / No) with its price. */
+  renderDock(t) {
+    const e = F(t) === "open", s = t.outcomes.find((r) => r.outcomeId === this.outcomeId) ?? t.outcomes[0], i = t.type === "binary" ? t.outcomes.slice(0, 2).map((r, a) => ({ id: r.outcomeId, label: r.title, price: this.priceOf(r.outcomeId), cls: a === 0 ? "buy" : "sell" })) : s ? [
+      { id: s.outcomeId, label: `${s.title} · ${this.t("common.yes")}`, price: this.priceOf(s.outcomeId), cls: "buy" },
+      ...s.noOutcomeId ? [{ id: s.noOutcomeId, label: `${this.t("common.no")}`, price: this.noPriceOf(s.outcomeId), cls: "sell" }] : []
+    ] : [];
+    return o`<div class="dock" part="trade-dock">
+      ${i.map(
+      (r) => o`<button type="button" class="btn ${r.cls}" ?disabled=${!e} @click=${() => this.openSheet(r.id)}>
+          <span>${r.label}</span><b class="num">${this.price(r.price)}</b>
+        </button>`
+    )}
+    </div>`;
+  }
+  noPriceOf(t) {
+    const e = this.prices?.outcomes?.find((s) => s.outcomeId === t);
+    return e?.noPrice ?? (e?.price != null ? 1 - e.price : null);
+  }
+  openSheet(t, e = "buy") {
+    t && this.selectOutcome(t);
+    const s = this.renderRoot.querySelector("dialog.sheet"), i = s?.querySelector("predyx-trade");
+    i && i.side !== e && (i.side = e), s && !s.open && (s.showModal(), this.sheetOpen = !0);
+  }
+  closeSheet() {
+    const t = this.renderRoot.querySelector("dialog.sheet");
+    t?.open && t.close(), this.sheetOpen = !1;
+  }
+  /** Narrow layout below 860 px of the element's own width (same breakpoint as the two columns). */
+  watchWidth() {
+    this.resizer || typeof ResizeObserver > "u" || (this.resizer = new ResizeObserver((t) => {
+      const e = t[0]?.contentRect.width ?? this.clientWidth, s = e > 0 && e < 860;
+      s !== this.narrow && (s || this.closeSheet(), this.narrow = s);
+    }), this.resizer.observe(this));
   }
   renderHead(t) {
     return o`<header class="head">
@@ -3882,12 +4294,12 @@ class ns extends E {
       <div>
         <h2 part="title">${t.title}</h2>
         <div class="facts">
-          ${this.renderStatus(t.status)}
-          <span>${this.t("market.volume")}: <span class="num">${this.money(t.volumeSats)}</span></span>
-          <span>${this.t("market.traders")}: <span class="num">${t.traderCount}</span></span>
+          ${this.renderStatus(F(t))}
+          <span>${this.t("market.volume")}: <span class="num">${this.money(ht(t, this.prices).volumeSats)}</span></span>
+          <span>${this.t("market.traders")}: <span class="num">${ht(t, this.prices).traderCount}</span></span>
           ${t.endTime ? o`<span title=${this.date(t.endTime, !0)}>${new Date(t.endTime).getTime() > Date.now() ? this.t("market.endsIn", { when: this.relative(t.endTime) }) : o`${this.t("market.endTime")}: <time datetime=${t.endTime}>${this.date(t.endTime, !0)}</time>`}</span>` : h}
           <span>${this.t("market.pricing")}: ${this.t(`market.pricing.${t.pricing}`)}</span>
-          ${t.categories.length ? o`<span>${t.categories.map(z).join(" · ")}</span>` : h}
+          ${t.categories.length ? o`<span>${t.categories.map(B).join(" · ")}</span>` : h}
         </div>
       </div>
     </header>`;
@@ -3900,7 +4312,7 @@ class ns extends E {
       const r = t.winningOutcomeId === s.outcomeId;
       return o`<label class="oc">
           <input type="radio" name="outcome" .checked=${e === s.outcomeId} @change=${() => this.selectOutcome(s.outcomeId)} />
-          <span class="sw" style="background:${ct(i)}" aria-hidden="true"></span>
+          <span class="sw" style="background:${dt(i)}" aria-hidden="true"></span>
           <span class="oc-title">${s.title} ${s.frozen ? o`<span class="badge paused">${this.t("market.frozen")}</span>` : h}
             ${r ? o`<span class="badge open">${this.t("market.winner")}</span>` : h}</span>
           <span class="oc-price" aria-label="${this.price(this.priceOf(s.outcomeId))} ${this.t("market.chance")}">${t.status === "resolved" ? this.price(r ? 1 : 0) : this.price(this.priceOf(s.outcomeId))}</span>
@@ -3912,7 +4324,7 @@ class ns extends E {
     const e = this.chart.state === "ready" ? t.outcomes.map((r, a) => ({
       id: r.outcomeId,
       label: r.title,
-      color: ct(a),
+      color: dt(a),
       points: this.chart.data.points.filter((l) => l.outcomeId === r.outcomeId).map((l) => ({ t: l.time, p: l.close ?? l.price })).sort((l, d) => l.t - d.t)
     })) : [], s = e.filter((r) => r.points.length > 1).map((r) => this.t("market.chartSummary", { outcome: r.label, from: this.price(r.points[0].p), to: this.price(r.points.at(-1).p) })).join(". "), i = this.feedMode;
     return o`<section class="card" aria-labelledby="ch" part="chart">
@@ -3923,7 +4335,7 @@ class ns extends E {
           ${t.status !== "resolved" && i !== "off" ? o`<span class="live ${i}" title=${i === "live" ? "" : this.t("common.delayed")}><span class="dot" aria-hidden="true"></span>${i === "live" ? this.t("common.live") : this.t("common.delayed")}</span>` : h}
         </div>
         <div class="tabs" role="group" aria-label=${this.t("market.period")}>
-          ${os.map((r) => o`<button type="button" aria-pressed=${this.period === r ? "true" : "false"} @click=${() => this.period = r}>${this.t(`market.period.${r}`)}</button>`)}
+          ${us.map((r) => o`<button type="button" aria-pressed=${this.period === r ? "true" : "false"} @click=${() => this.period = r}>${this.t(`market.period.${r}`)}</button>`)}
         </div>
       </div>
       ${this.chart.state === "error" ? this.renderError(this.chart.error, () => {
@@ -3956,7 +4368,7 @@ class ns extends E {
     const s = [...e.asks].sort((p, v) => p.price - v.price).slice(0, 8), i = [...e.bids].sort((p, v) => v.price - p.price).slice(0, 8), r = (p) => {
       let v = 0;
       return p.map((g) => ({ ...g, total: v += g.shares * g.price }));
-    }, a = r(s), l = r(i), d = Math.max(1, a.at(-1)?.total ?? 0, l.at(-1)?.total ?? 0), c = s[0] && i[0] ? s[0].price - i[0].price : null, u = this.trades.find((p) => p.outcomeId === this.outcomeId)?.price ?? (this.outcomeId ? this.priceOf(this.outcomeId) : null), m = t.status === "open" && !this.noTrade, f = (p, v) => o`<tr
+    }, a = r(s), l = r(i), d = Math.max(1, a.at(-1)?.total ?? 0, l.at(-1)?.total ?? 0), c = s[0] && i[0] ? s[0].price - i[0].price : null, u = this.trades.find((p) => p.outcomeId === this.outcomeId)?.price ?? (this.outcomeId ? this.priceOf(this.outcomeId) : null), m = F(t) === "open" && !this.noTrade, f = (p, v) => o`<tr
       class="lv ${v}"
       style="--w:${Math.round(p.total / d * 100)}%"
       tabindex=${m ? "0" : "-1"}
@@ -3981,7 +4393,7 @@ class ns extends E {
   /** Book level picked: a limit order at that price in the trade panel (buy at an ask, sell at a bid). */
   pickLevel(t, e) {
     const s = { marketId: this.marketId, outcomeId: this.outcomeId, price: t, side: e === "ask" ? "buy" : "sell" };
-    this.emit("book-select", s, !0) && this.renderRoot.querySelector("predyx-trade")?.prefill({ side: s.side, price: t });
+    this.emit("book-select", s, !0) && (this.narrow && this.openSheet(void 0, s.side), this.renderRoot.querySelector("predyx-trade")?.prefill({ side: s.side, price: t }));
   }
   renderAbout(t) {
     const e = t.fees, s = (i) => i === void 0 ? "—" : `${(i / 100).toLocaleString(this.loc, { maximumFractionDigits: 2 })}%`;
@@ -4006,8 +4418,8 @@ class ns extends E {
     </section>`;
   }
 }
-w("predyx-market", ns);
-class ls extends E {
+w("predyx-market", ps);
+class ms extends _ {
   constructor() {
     super(), this.seq = 0, this.timer = null, this.onPlaced = () => {
       this.timer && clearTimeout(this.timer), this.timer = setTimeout(() => {
@@ -4030,8 +4442,8 @@ class ls extends E {
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       header {
         display: flex;
@@ -4176,7 +4588,7 @@ class ls extends E {
     return !0;
   }
   onSiteEvent(t) {
-    !H(t) && !O(t) || (this.timer && clearTimeout(this.timer), this.timer = setTimeout(() => {
+    !z(t) && !P(t) || (this.timer && clearTimeout(this.timer), this.timer = setTimeout(() => {
       this.load(!0);
     }, 500));
   }
@@ -4191,11 +4603,11 @@ class ls extends E {
         s.positions({ status: "all", limit: 100 }),
         s.markets({ status: "all", limit: 200 }).catch(() => ({ markets: [], nextCursor: null }))
       ]), l = new Map((a.markets ?? []).map((g) => [g.marketId, g])), d = (r.positions ?? []).filter((g) => Number(g.shares) > 0), c = [...new Set(d.map((g) => g.marketId))].filter((g) => !l.has(g));
-      for (const g of await W(c, 4, ($) => s.market($))) g.status === "fulfilled" && l.set(g.value.marketId, g.value);
+      for (const g of await ct(c, 4, ($) => s.market($))) g.status === "fulfilled" && l.set(g.value.marketId, g.value);
       const u = [...new Set(d.map((g) => g.marketId))].filter((g) => l.get(g)?.status !== "resolved"), m = /* @__PURE__ */ new Map();
-      for (const g of await W(u, 4, ($) => s.prices($))) g.status === "fulfilled" && m.set(g.value.marketId, g.value);
+      for (const g of await Promise.allSettled(u.map(($) => this.kit.feed.get($)))) g.status === "fulfilled" && m.set(g.value.marketId, g.value);
       const f = [.../* @__PURE__ */ new Set([...d.map((g) => g.marketId), ...[...l.values()].filter((g) => g.status === "open").map((g) => g.marketId)])], p = f.slice(0, Math.max(1, this.maxOrderMarkets)), v = [];
-      for (const g of await W(p, 4, ($) => s.orders($))) g.status === "fulfilled" && v.push(...(g.value.orders ?? []).filter(Zt));
+      for (const g of await ct(p, 4, ($) => s.orders($))) g.status === "fulfilled" && v.push(...(g.value.orders ?? []).filter(Gt));
       if (v.sort((g, $) => new Date($.createdAt ?? 0).getTime() - new Date(g.createdAt ?? 0).getTime()), e !== this.seq) return;
       this.data = { state: "ready", data: { me: i, positions: d, orders: v, markets: l, prices: m, ordersPartial: f.length > p.length } };
     } catch (i) {
@@ -4240,6 +4652,18 @@ class ls extends E {
     };
     return this.marketHref ? o`<a class="link" href=${this.marketHref.replace("{id}", encodeURIComponent(e))} @click=${i}>${s}</a>` : o`<button type="button" class="link" @click=${i}>${s}</button>`;
   }
+  /**
+   * What a position is worth now: Predyx's own figure when the API gives it (on an LMSR market
+   * that is what selling the shares pays, not shares x price), else shares x the current price.
+   */
+  valueOf(t, e) {
+    return e.valueSats != null ? BigInt(e.valueSats) : kt.sharesValueSats(Number(e.shares), this.priceFor(t, e.marketId, e.outcomeId) ?? 0);
+  }
+  /** What the shares pay if they win, after the win fee and the 1 sat (Predyx's payout rule). */
+  winPayout(t, e) {
+    const s = (t?.fees?.winBps ?? 0) / 1e4;
+    return BigInt(Math.max(0, Math.floor(e - Math.floor(e * s) - 1)));
+  }
   render() {
     return o`<section part="root" aria-labelledby="h" aria-busy=${this.data.state === "loading" ? "true" : "false"}>
       <header>
@@ -4265,10 +4689,8 @@ class ls extends E {
     if (!t) return o`<div class="state" part="signed-out"><p>${this.t("portfolio.signIn")}</p></div>`;
     let e = 0n, s = 0n;
     const i = (c) => !!c.marketResolved || t.markets.get(c.marketId)?.status === "resolved", r = t.positions.filter((c) => !i(c));
-    for (const c of r) {
-      const u = C.sharesValueSats(Number(c.shares), this.priceFor(t, c.marketId, c.outcomeId) ?? 0);
-      e += u, c.costBasisSats && (s += BigInt(c.costBasisSats));
-    }
+    for (const c of r)
+      e += this.valueOf(t, c), c.costBasisSats && (s += BigInt(c.costBasisSats));
     const a = e - s, l = ["positions", "orders"], d = (c) => {
       if (c.key !== "ArrowRight" && c.key !== "ArrowLeft" && c.key !== "Home" && c.key !== "End") return;
       c.preventDefault();
@@ -4320,7 +4742,7 @@ class ls extends E {
       </thead>
       <tbody>
         ${i.map((a) => {
-      const l = t.markets.get(a.marketId), d = Number(a.shares), c = this.priceFor(t, a.marketId, a.outcomeId), u = C.sharesValueSats(d, c ?? 0), m = a.costBasisSats ? BigInt(a.costBasisSats) : null, f = m !== null && d > 0 ? Number(m) / d : typeof a.averagePrice == "number" && a.averagePrice <= 1 ? a.averagePrice : null, p = m !== null && c !== null ? u - m : null;
+      const l = t.markets.get(a.marketId), d = Number(a.shares), c = this.priceFor(t, a.marketId, a.outcomeId), u = this.valueOf(t, a), m = a.costBasisSats ? BigInt(a.costBasisSats) : null, f = m !== null && d > 0 ? Number(m) / d : typeof a.averagePrice == "number" && a.averagePrice <= 1 ? a.averagePrice : null, p = a.pnlSats != null ? BigInt(a.pnlSats) : m !== null && c !== null ? u - m : null;
       return o`<tr>
             <td class="first">${this.marketLink(l, a.marketId)} ${l?.status === "resolved" ? o`<span class="badge resolved">${this.t("portfolio.resolved")}</span>` : h}</td>
             <td data-label=${this.t("portfolio.outcome")}>${this.outcomeTitle(l, a.outcomeId)}</td>
@@ -4328,7 +4750,7 @@ class ls extends E {
             <td class="r num" data-label=${this.t("portfolio.avgPrice")}>${this.price(f)}</td>
             <td class="r num" data-label=${this.t("portfolio.price")}>${this.price(c)}</td>
             <td class="r num" data-label=${this.t("portfolio.value")}>${c === null ? "—" : this.money(u)}</td>
-            <td class="r num" data-label=${this.t("portfolio.toWin")}>${l?.status === "resolved" ? o`<span class=${c === 1 ? "pos" : "muted"}>${this.t(c === 1 ? "portfolio.status.won" : "portfolio.status.lost")}</span>` : this.money(C.sharesValueSats(d, 1))}</td>
+            <td class="r num" data-label=${this.t("portfolio.toWin")}>${l?.status === "resolved" ? o`<span class=${c === 1 ? "pos" : "muted"}>${this.t(c === 1 ? "portfolio.status.won" : "portfolio.status.lost")}</span>` : this.money(this.winPayout(l, d))}</td>
             <td class="r num ${p === null ? "" : p >= 0n ? "pos" : "neg"}" data-label=${this.t("portfolio.pnl")}>${p === null ? "—" : o`${this.money(p, { signed: !0 })}${m && m > 0n ? o`<span class="small"> (${p >= 0n ? "+" : "−"}${Math.abs(Number(p) / Number(m) * 100).toLocaleString(this.loc, { maximumFractionDigits: 1 })}%)</span>` : h}`}</td>
           </tr>`;
     })}
@@ -4375,8 +4797,8 @@ class ls extends E {
       ${e}`;
   }
 }
-w("predyx-portfolio", ls);
-class ds extends HTMLElement {
+w("predyx-portfolio", ms);
+class fs extends HTMLElement {
   static {
     this.observedAttributes = ["base-url", "locale", "unit-code", "unit-rate", "unit-decimals", "unit-symbol", "publishable-key", "stream-url", "poll-ms", "price-format", "events", "theme", "strings"];
   }
@@ -4396,20 +4818,20 @@ class ds extends HTMLElement {
         console.warn("[predyx] <predyx-config strings> is not valid JSON");
       }
     const i = globalThis.io;
-    be({
+    ke({
       baseUrl: t("base-url"),
       locale: t("locale"),
       unit: t("unit-code") ? { code: t("unit-code"), satsPerUnit: t("unit-rate") ?? "1", decimals: e("unit-decimals"), symbol: t("unit-symbol") } : void 0,
       stream: t("publishable-key") || t("poll-ms") ? { publishableKey: t("publishable-key"), url: t("stream-url"), pollMs: e("poll-ms"), io: typeof i == "function" ? i : void 0 } : void 0,
-      theme: Jt(t("theme")) ?? void 0,
+      theme: Zt(t("theme")) ?? void 0,
       events: t("events") === void 0 || t("events") === "false" ? void 0 : t("events") === "" || t("events") === "true" ? !0 : { url: t("events") },
       priceFormat: t("price-format") === "cents" ? "cents" : t("price-format") === "percent" ? "percent" : void 0,
       strings: s
     });
   }
 }
-w("predyx-config", ds);
-class cs extends E {
+w("predyx-config", fs);
+class gs extends _ {
   constructor() {
     super(), this.seq = 0, this.timer = null, this.onOrder = () => {
       this.timer && clearTimeout(this.timer), this.timer = setTimeout(() => {
@@ -4428,8 +4850,8 @@ class cs extends E {
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       .c {
         display: flex;
@@ -4526,7 +4948,7 @@ class cs extends E {
     return !0;
   }
   onSiteEvent(t) {
-    (H(t) || O(t)) && this.onOrder();
+    (z(t) || P(t)) && this.onOrder();
   }
   /** Reloads; `quiet` keeps the current view while loading. */
   async load(t = !1) {
@@ -4535,13 +4957,13 @@ class cs extends E {
     const s = this.api;
     try {
       const [i, r] = await Promise.all([s.me(), s.positions({ status: "open", limit: 100 })]), a = (r.positions ?? []).filter((p) => Number(p.shares) > 0 && !p.marketResolved), l = [...new Set(a.map((p) => p.marketId))], d = /* @__PURE__ */ new Map(), c = /* @__PURE__ */ new Map();
-      await W(l, 4, async (p) => {
-        const [v, g] = await Promise.all([s.market(p), s.prices(p).catch(() => null)]);
+      await ct(l, 4, async (p) => {
+        const [v, g] = await Promise.all([s.market(p), this.kit.feed.get(p).catch(() => null)]);
         d.set(p, v), g && c.set(p, g);
       });
       let u = 0n, m = 0n;
       const f = a.map((p) => {
-        const v = c.get(p.marketId)?.outcomes ?? null, g = v?.find((J) => J.outcomeId === p.outcomeId)?.price ?? v?.find((J) => J.noOutcomeId === p.outcomeId)?.noPrice ?? null, $ = g === null ? 0n : C.sharesValueSats(Number(p.shares), g), S = p.costBasisSats ? BigInt(p.costBasisSats) : 0n;
+        const v = c.get(p.marketId)?.outcomes ?? null, g = v?.find((V) => V.outcomeId === p.outcomeId)?.price ?? v?.find((V) => V.noOutcomeId === p.outcomeId)?.noPrice ?? null, $ = p.valueSats != null ? BigInt(p.valueSats) : g === null ? 0n : kt.sharesValueSats(Number(p.shares), g), S = p.costBasisSats ? BigInt(p.costBasisSats) : 0n;
         return u += $, m += S, { p, m: d.get(p.marketId), value: $, cost: S };
       });
       f.sort((p, v) => v.value > p.value ? 1 : v.value < p.value ? -1 : 0), e === this.seq && (this.data = { state: "ready", data: { me: i, rows: f, value: u, cost: m } });
@@ -4590,8 +5012,8 @@ class cs extends E {
     </div>`;
   }
 }
-w("predyx-portfolio-summary", cs);
-class hs extends E {
+w("predyx-portfolio-summary", gs);
+class bs extends _ {
   constructor() {
     super(), this.deltaTimer = null, this.timer = null, this.soon = null, this.onOrder = () => {
       this.soon && clearTimeout(this.soon), this.soon = setTimeout(() => {
@@ -4611,8 +5033,8 @@ class hs extends E {
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       :host {
         display: inline-block;
@@ -4690,7 +5112,7 @@ class hs extends E {
     return !0;
   }
   onSiteEvent(t) {
-    H(t) && this.onOrder();
+    z(t) && this.onOrder();
   }
   async load() {
     this.data.state === "idle" && (this.data = { state: "loading" });
@@ -4711,8 +5133,8 @@ class hs extends E {
     return this.href ? o`<a class="pill" part="pill" href=${this.href} title=${s}>${i}</a>` : o`<span class="pill" part="pill" title=${s}>${i}</span>`;
   }
 }
-w("predyx-balance", hs);
-class ps extends E {
+w("predyx-balance", bs);
+class vs extends _ {
   static {
     this.properties = {
       href: { type: String },
@@ -4730,8 +5152,8 @@ class ps extends E {
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       h2 {
         font-size: 1.2em;
@@ -4851,14 +5273,18 @@ class ps extends E {
   async load() {
     this.data = { state: "loading" };
     try {
-      const t = await this.api.markets({ status: "open", limit: 100 }), e = /* @__PURE__ */ new Map();
-      for (const s of t.markets ?? [])
-        if (s.status === "open")
-          for (const i of s.categories) {
-            const r = e.get(i) ?? { name: i, open: 0, volume: 0n, titles: [] };
-            r.open++, r.volume += BigInt(s.volumeSats || "0"), r.titles.length < 2 && r.titles.push(s.title), e.set(i, r);
+      const [t, e] = await Promise.all([
+        this.api.categories(),
+        this.api.markets({ status: "open", sort: "volume", limit: 100 }).catch(() => ({ markets: [], nextCursor: null }))
+      ]), s = /* @__PURE__ */ new Map();
+      for (const i of t.categories ?? []) i.openMarketCount > 0 && s.set(i.slug, { name: i.slug, open: i.openMarketCount, volume: 0n, titles: [] });
+      for (const i of e.markets ?? [])
+        if (i.status === "open")
+          for (const r of i.categories) {
+            const a = s.get(r);
+            a && (a.volume += BigInt(i.volumeSats || "0"), a.titles.length < 2 && a.titles.push(i.title));
           }
-      this.data = { state: "ready", data: [...e.values()].sort((s, i) => i.open - s.open || s.name.localeCompare(i.name)) };
+      this.data = { state: "ready", data: [...s.values()].sort((i, r) => r.open - i.open || i.name.localeCompare(r.name)) };
     } catch (t) {
       this.data = { state: "error", error: t };
     }
@@ -4880,22 +5306,22 @@ class ps extends E {
       return o`${t}<nav class="strip" part="list" aria-label=${this.heading ?? this.t("categories.title")}>
         ${this.allHref ? o`<a href=${this.allHref} aria-current=${this.current ? "false" : "true"}>${this.t("markets.allCategories")}</a>` : h}
         ${s.map((i) => {
-        const r = this.href?.replace("{category}", encodeURIComponent(i.name)), a = o`${z(i.name)}<span class="n">${i.open}</span>`, l = this.current === i.name ? "true" : "false";
+        const r = this.href?.replace("{category}", encodeURIComponent(i.name)), a = o`${B(i.name)}<span class="n">${i.open}</span>`, l = this.current === i.name ? "true" : "false";
         return r ? o`<a part="tile" href=${r} aria-current=${l} @click=${(d) => this.select(d, i.name)}>${a}</a>` : o`<button type="button" part="tile" aria-current=${l} @click=${(d) => this.select(d, i.name)}>${a}</button>`;
       })}
       </nav>`;
     }
     return o`${t}<ul part="list">
       ${e.map((s) => {
-      const i = o`<span class="row"><span class="name">${z(s.name)}</span><span class="n">${this.t("categories.open", { n: s.open })}</span></span>
+      const i = o`<span class="row"><span class="name">${B(s.name)}</span><span class="n">${this.t("categories.open", { n: s.open })}</span></span>
           <span class="d">${this.t("categories.volume", { amount: this.money(s.volume, { compact: !0 }) })} · ${s.titles.join(" · ")}</span>`, r = this.href?.replace("{category}", encodeURIComponent(s.name));
       return o`<li>${r ? o`<a class="tile" part="tile" href=${r} @click=${(a) => this.select(a, s.name)}>${i}</a>` : o`<button type="button" class="tile" part="tile" @click=${(a) => this.select(a, s.name)}>${i}</button>`}</li>`;
     })}
     </ul>`;
   }
 }
-w("predyx-categories", ps);
-class us extends E {
+w("predyx-categories", vs);
+class ys extends _ {
   constructor() {
     super(), this.seq = 0, this.soon = null, this.onPlaced = () => {
       this.soon && clearTimeout(this.soon), this.soon = setTimeout(() => {
@@ -4918,8 +5344,8 @@ class us extends E {
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       header {
         display: flex;
@@ -4969,7 +5395,7 @@ class us extends E {
   }
   onSiteEvent(t) {
     const e = this.marketId;
-    (H(t) && (!t.data.marketId || t.data.marketId === e) || e && O(t) === e) && this.onPlaced();
+    (z(t) && (!t.data.marketId || t.data.marketId === e) || e && P(t) === e) && this.onPlaced();
   }
   async load(t = !1) {
     const e = this.marketId;
@@ -5030,7 +5456,7 @@ class us extends E {
         <thead><tr><th>${this.t("portfolio.type")}</th><th class="r">${this.t("portfolio.shares")}</th><th class="r">${this.t("portfolio.price")}</th><th>${this.t("orders.status")}</th><th class="r"><span class="sr-only">${this.t("portfolio.cancel")}</span></th></tr></thead>
         <tbody>
           ${t.slice(0, Math.max(1, this.max)).map((s) => {
-      const i = Zt(s), r = this.cancelling === s.orderId, a = [s.stopPrice !== null && s.stopPrice !== void 0 ? `stop ${this.price(s.stopPrice)}` : "", s.price !== null ? this.price(s.price) : ""].filter(Boolean).join(" → ") || this.price(s.averagePrice), l = this.outcomeTitle(s.outcomeId);
+      const i = Gt(s), r = this.cancelling === s.orderId, a = [s.stopPrice !== null && s.stopPrice !== void 0 ? `stop ${this.price(s.stopPrice)}` : "", s.price !== null ? this.price(s.price) : ""].filter(Boolean).join(" → ") || this.price(s.averagePrice), l = this.outcomeTitle(s.outcomeId);
       return o`<tr>
               <td><span class=${s.side === "buy" ? "pos" : "neg"}>${this.t(s.side === "buy" ? "trade.buy" : "trade.sell")}</span> ${l}<div class="when">${e(s)} · ${this.date(s.createdAt, !0)}</div></td>
               <td class="r num">${s.filledShares ? `${this.shares(s.filledShares)} / ` : ""}${this.shares(s.shares)}</td>
@@ -5051,9 +5477,9 @@ class us extends E {
       </table></div>`;
   }
 }
-w("predyx-orders", us);
-const ms = ["all", "trades", "orders", "payouts", "balance"], fs = (n) => n.startsWith("trade") ? "trades" : n.startsWith("order") ? "orders" : /payout|refund|win/.test(n) ? "payouts" : "balance";
-class gs extends E {
+w("predyx-orders", ys);
+const $s = ["all", "trades", "orders", "payouts", "balance"], ks = (n) => n.startsWith("trade") ? "trades" : n.startsWith("order") ? "orders" : /payout|refund|win/.test(n) ? "payouts" : "balance";
+class xs extends _ {
   constructor() {
     super(), this.soon = null, this.limit = 25, this.noHeader = !1, this.kind = "all", this.data = { state: "idle" };
   }
@@ -5069,8 +5495,8 @@ class gs extends E {
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       h2 {
         font-size: 1.2em;
@@ -5122,7 +5548,7 @@ class gs extends E {
     return !0;
   }
   onSiteEvent(t) {
-    H(t) && (this.soon && clearTimeout(this.soon), this.soon = setTimeout(() => {
+    z(t) && (this.soon && clearTimeout(this.soon), this.soon = setTimeout(() => {
       this.load(!0);
     }, 500));
   }
@@ -5130,7 +5556,7 @@ class gs extends E {
     (!t || this.data.state !== "ready") && (this.data = { state: "loading" });
     try {
       const s = (await this.api.transactions({ limit: this.limit })).transactions ?? [], i = /* @__PURE__ */ new Map(), r = [...new Set(s.map((a) => a.marketId).filter((a) => !!a))];
-      for (const a of await W(r, 4, (l) => this.api.market(l))) a.status === "fulfilled" && i.set(a.value.marketId, a.value);
+      for (const a of await ct(r, 4, (l) => this.api.market(l))) a.status === "fulfilled" && i.set(a.value.marketId, a.value);
       this.data = { state: "ready", data: { list: s, markets: i } };
     } catch (e) {
       e instanceof y && e.isAuth ? this.data = { state: "ready", data: "signed-out" } : e instanceof y && e.status === 404 ? this.data = { state: "ready", data: "unavailable" } : this.data = { state: "error", error: e };
@@ -5154,8 +5580,8 @@ class gs extends E {
     if (t === "signed-out") return o`<div class="state" part="signed-out"><p>${this.t("tx.signIn")}</p></div>`;
     if (t === "unavailable") return o`<div class="state" part="unavailable"><p>${this.t("tx.unavailable")}</p></div>`;
     if (!t.list.length) return o`<div class="state" part="empty"><p>${this.t("tx.empty")}</p></div>`;
-    const e = t.list.filter((i) => this.kind === "all" || fs(i.type) === this.kind), s = o`<div class="chips" role="group" aria-label=${this.t("tx.filter")} part="filters">
-      ${ms.map((i) => o`<button type="button" class="chip" aria-pressed=${this.kind === i ? "true" : "false"} @click=${() => this.kind = i}>${this.t(`tx.filter.${i}`)}</button>`)}
+    const e = t.list.filter((i) => this.kind === "all" || ks(i.type) === this.kind), s = o`<div class="chips" role="group" aria-label=${this.t("tx.filter")} part="filters">
+      ${$s.map((i) => o`<button type="button" class="chip" aria-pressed=${this.kind === i ? "true" : "false"} @click=${() => this.kind = i}>${this.t(`tx.filter.${i}`)}</button>`)}
     </div>`;
     return e.length ? o`${s}<div class="card" style="padding:0"><div class="table-wrap"><table part="transactions">
       <thead><tr><th>${this.t("tx.when")}</th><th>${this.t("tx.type")}</th><th>${this.t("tx.market")}</th><th class="r">${this.t("tx.amount")}</th></tr></thead>
@@ -5173,8 +5599,8 @@ class gs extends E {
     </table></div></div>` : o`${s}<div class="state" part="empty"><p>${this.t("tx.empty")}</p></div>`;
   }
 }
-w("predyx-transactions", gs);
-class bs extends E {
+w("predyx-transactions", xs);
+class ws extends _ {
   constructor() {
     super(), this.next = 1, this.titles = /* @__PURE__ */ new Map(), this.held = null, this.onPlaced = (t) => {
       const e = t.detail;
@@ -5194,8 +5620,8 @@ class bs extends E {
   }
   static {
     this.styles = [
-      _,
       T,
+      M,
       k`
       :host {
         position: fixed;
@@ -5219,6 +5645,17 @@ class bs extends E {
         top: 16px;
         right: auto;
         left: 16px;
+      }
+      /* Phones: the bottom belongs to the market page's trade bar; toasts go on top, full width. */
+      @media (max-width: 640px) {
+        :host,
+        :host([position]) {
+          bottom: auto;
+          top: 12px;
+          left: 12px;
+          right: 12px;
+          width: auto;
+        }
       }
       ol {
         list-style: none;
@@ -5293,14 +5730,14 @@ class bs extends E {
   }
   async handle(t) {
     const e = t.data, s = typeof e.marketId == "string" ? e.marketId : null, i = (a) => this.money(String(a ?? "0"));
-    if (H(t)) {
+    if (z(t)) {
       if (this.held = null, t.type === "trade.filled") {
         const a = this.shares(Number(e.shares ?? 0));
         return this.add("ok", this.t(e.side === "sell" ? "notify.sold" : "notify.bought", { shares: a }), s);
       }
       return t.type === "payout.credited" ? this.add("ok", this.t("notify.payout", { amount: i(e.amountSats) }), s) : t.type === "balance.allocated" ? this.add("info", this.t("notify.allocated", { amount: i(e.amountSats) }), null) : t.type === "balance.deallocated" ? this.add("info", this.t("notify.deallocated", { amount: i(e.amountSats) }), null) : void 0;
     }
-    const r = O(t);
+    const r = P(t);
     if (!(!r || !await this.holds(r))) {
       if (t.type === "market.resolved") {
         const l = (await this.marketOf(r))?.outcomes.find((d) => d.outcomeId === e.winningOutcomeId)?.title ?? "";
@@ -5344,48 +5781,48 @@ class bs extends E {
     </ol>`;
   }
 }
-w("predyx-notifications", bs);
+w("predyx-notifications", ws);
 export {
-  le as DEFAULT_STREAM_URL,
-  oe as I18n,
+  ce as DEFAULT_STREAM_URL,
+  le as I18n,
   y as KitError,
-  lt as PredyxApi,
-  hs as PredyxBalance,
-  ps as PredyxCategories,
-  as as PredyxChart,
-  ds as PredyxConfig,
-  ns as PredyxMarket,
-  Qe as PredyxMarketCard,
-  rs as PredyxMarkets,
-  bs as PredyxNotifications,
-  us as PredyxOrders,
-  ls as PredyxPortfolio,
-  cs as PredyxPortfolioSummary,
-  Ze as PredyxTrade,
-  gs as PredyxTransactions,
-  ce as PriceFeed,
-  bt as SATS_PER_SHARE,
-  ne as SiteEvents,
-  C as Unit,
+  nt as PredyxApi,
+  bs as PredyxBalance,
+  vs as PredyxCategories,
+  hs as PredyxChart,
+  fs as PredyxConfig,
+  ps as PredyxMarket,
+  rs as PredyxMarketCard,
+  cs as PredyxMarkets,
+  ws as PredyxNotifications,
+  ys as PredyxOrders,
+  ms as PredyxPortfolio,
+  gs as PredyxPortfolioSummary,
+  ss as PredyxTrade,
+  xs as PredyxTransactions,
+  ue as PriceFeed,
+  be as SATS_PER_SHARE,
+  de as SiteEvents,
+  kt as Unit,
   At as buildUrl,
-  be as configure,
+  ke as configure,
   Ct as en,
-  we as formatDate,
-  $e as formatDecimal,
-  ke as formatMoney,
+  Me as formatDate,
+  Se as formatDecimal,
+  Ie as formatMoney,
   yt as formatPrice,
-  Se as formatRelative,
-  xe as formatShares,
-  Pt as getKit,
-  H as isAccountEvent,
-  Zt as isOpenOrder,
-  O as marketOf,
-  at as newIdempotencyKey,
-  ve as onKitChange,
-  Jt as parseTheme,
-  R as percentToPrice,
-  ys as resetKit,
-  _e as themeVars,
-  j as watchlist
+  _e as formatRelative,
+  Te as formatShares,
+  Lt as getKit,
+  z as isAccountEvent,
+  Gt as isOpenOrder,
+  P as marketOf,
+  rt as newIdempotencyKey,
+  xe as onKitChange,
+  Zt as parseTheme,
+  Ts as percentToPrice,
+  Is as resetKit,
+  Ae as themeVars,
+  H as watchlist
 };
 //# sourceMappingURL=predyx-ui-kit.bundle.js.map
