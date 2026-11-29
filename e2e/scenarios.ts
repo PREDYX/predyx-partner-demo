@@ -1,5 +1,6 @@
 import { generateKeyPair, PredyxClient, signRequest, toPrivateKey, type Market } from '@predyx/partner-sdk';
 import { check, eq, rejects, type Ctx, type Scenario } from './runner.ts';
+import { idorScenario } from './idor.ts';
 
 /**
  * The e2e suite (06-test-plani.md §5). Ids match the plan. Each scenario names the levels it is
@@ -325,4 +326,5 @@ export const scenarios: Scenario[] = [
       await rejects(() => c.client.request('POST', '/v1/withdrawals', { body: { amountSats: '1000', bolt11: 'lnbc1' }, idempotent: true }), 404);
     },
   },
+  idorScenario,
 ];
