@@ -94,7 +94,7 @@ export async function runAll(scenarios: Scenario[], base: { level: Level; env: N
 
 export function report(results: Result[]): string {
   const icon = { pass: 'ok  ', fail: 'FAIL', skip: 'skip' } as const;
-  const lines = results.map((r) => `${icon[r.status]} ${r.id.padEnd(7)} ${r.title}${r.status === 'pass' ? ` (${r.ms} ms)` : r.detail ? ` - ${r.detail}` : ''}${r.status === 'fail' && r.log.length ? `\n       ${r.log.join('\n       ')}` : ''}`);
+  const lines = results.map((r) => `${icon[r.status]} ${r.id.padEnd(7)} ${r.title}${r.status === 'pass' ? ` (${r.ms} ms)` : r.detail ? ` - ${r.detail}` : ''}${(r.status === 'fail' || process.env.E2E_VERBOSE === '1') && r.log.length ? `\n       ${r.log.join('\n       ')}` : ''}`);
   const n = (s: Result['status']) => results.filter((r) => r.status === s).length;
   lines.push('', `${n('pass')} passed, ${n('fail')} failed, ${n('skip')} skipped`);
   return lines.join('\n');

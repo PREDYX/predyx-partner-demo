@@ -22,7 +22,12 @@ if (cfg.deployEnv === 'prod' && !readOnly && process.env.E2E_ALLOW_PROD !== 'yes
 // mismatch fails the CONTRACT line; on `test` and `stub` (in-memory bridge, stub core) it is
 // reported only: those answer with stand-in shapes.
 const contract: PredyxContractError[] = [];
-const onResponse = responseChecker((e) => contract.push(e));
+const check = responseChecker((e) => contract.push(e));
+let checked = 0;
+const onResponse: typeof check = (info) => {
+  checked++;
+  check(info);
+};
 const { client: plain } = createPredyx(cfg);
 const client =
   cfg.mode === 'live'
@@ -36,7 +41,7 @@ if (cfg.mode === 'live') {
   const lines = [...seen].map(([m, n]) => `${m}${n > 1 ? ` (x${n})` : ''}`);
   const contractResult: Result = {
     id: 'CONTRACT',
-    title: 'Every answer matches the API document',
+    title: `Every answer matches the API document (${checked} answers checked)`,
     status: contract.length === 0 ? 'pass' : level === 'full' ? 'fail' : 'skip',
     ms: 0,
     detail: contract.length ? `${contract.length} mismatching answer(s):\n    ${lines.join('\n    ')}` : undefined,
