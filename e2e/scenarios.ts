@@ -1,5 +1,6 @@
 import { generateKeyPair, PredyxClient, signRequest, toPrivateKey, type Market } from '@predyx/partner-sdk';
 import { check, eq, rejects, type Ctx, type Scenario } from './runner.ts';
+import { idorScenario } from './idor.ts';
 
 /**
  * The e2e suite (partner test plan §5). Ids match the plan. Each scenario names the levels it is
@@ -21,7 +22,7 @@ async function waitFor<T>(what: string, fn: () => Promise<T | null | undefined |
   }
 }
 
-async function newMarket(c: Ctx, title: string, pricing?: 'lmsr' | 'hybrid'): Promise<Market> {
+async function newMarket(c: Ctx, title: string, pricing?: 'lmsr' | 'clob'): Promise<Market> {
   const liquidity = sats(c.env, 'E2E_MARKET_LIQUIDITY_SATS', 10_000);
   const m = await c.client.markets.create({
     title: `${title} [${c.runId}]`,
@@ -29,7 +30,8 @@ async function newMarket(c: Ctx, title: string, pricing?: 'lmsr' | 'hybrid'): Pr
     type: 'binary',
     outcomes: [{ title: 'Yes' }, { title: 'No' }],
     endTime: new Date(Date.now() + 2 * 86_400_000).toISOString(),
-    ...(c.level === 'full' ? { liquiditySats: liquidity.toString() } : {}),
+    // A pure order book has no curve to fund (the API refuses liquiditySats on clob).
+    ...(c.level === 'full' && pricing !== 'clob' ? { liquiditySats: liquidity.toString() } : {}),
     ...(pricing ? { pricing } : {}),
   } as Parameters<typeof c.client.markets.create>[0]);
   if (c.level !== 'full') return m;
@@ -147,8 +149,9 @@ export const scenarios: Scenario[] = [
     levels: ['full'],
     async run(c) {
       const id = await fundedUser(c, 'u05', sats(c.env, 'E2E_ALLOCATE_SATS', 2_000));
-      // Limit and stop orders need an order book: hybrid (lmsr refuses them with 400).
-      const m = await newMarket(c, 'E2E-05 limit', c.level === 'full' ? 'hybrid' : undefined);
+      // Limit and stop orders need an order book: a pure clob market (lmsr refuses them with 400;
+      // hybrid is legacy and not tested).
+      const m = await newMarket(c, 'E2E-05 limit', c.level === 'full' ? 'clob' : undefined);
       const placed = (await c.client.orders.create({ externalUserId: id, marketId: m.marketId, outcomeId: m.outcomes[0]!.outcomeId, side: 'buy', type: 'limit', shares: 100, price: 0.05 })) as { orderId?: string; order?: { orderId?: string } };
       const orderId = placed.orderId ?? placed.order?.orderId;
       check(orderId, 'order id returned');
@@ -181,6 +184,8 @@ export const scenarios: Scenario[] = [
       await c.client.markets.resolve(m.marketId, yes);
       await waitFor('the winner payout', async () => big((await c.client.users.get(id)).availableSats) > beforeResolve, 120_000, 2_000);
       eq((await c.client.markets.get(m.marketId)).winningOutcomeId, yes, 'winning outcome');
+      // A buy on the resolved market is refused, not accepted and dropped.
+      await rejects(() => c.client.trades.create({ externalUserId: id, marketId: m.marketId, outcomeId: yes, side: 'buy', amountSats: '100' }), 409, 'MARKET_RESOLVED');
     },
   },
   {
@@ -321,4 +326,5 @@ export const scenarios: Scenario[] = [
       await rejects(() => c.client.request('POST', '/v1/withdrawals', { body: { amountSats: '1000', bolt11: 'lnbc1' }, idempotent: true }), 404);
     },
   },
+  idorScenario,
 ];
