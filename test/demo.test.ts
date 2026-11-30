@@ -199,8 +199,8 @@ test('site: the UI kit handler trades for the logged-in user only; orders, resol
   for await (const e of c.events.iterate()) types.push(e.type);
   assert.ok(types.includes('balance.allocated') && types.includes('trade.filled') && types.includes('payout.credited') && types.includes('market.resolved'), types.join(','));
   assert.ok(!types.includes('balance.deallocated'), 'internal balance moves stay out of the feed');
-  const tx = (await c.users.transactions('demo-carol')) as { transactions: Array<{ type: string }> };
-  assert.deepEqual(tx.transactions.map((x) => x.type).slice(0, 2), ['payout', 'order.refund']);
+  const tx = (await c.users.transactions('demo-carol')) as { entries: Array<{ type: string }> };
+  assert.deepEqual(tx.entries.map((x) => x.type).slice(0, 2), ['payout', 'order.refund']);
   // The one route the demo adds for the kit: /predyx/me/transactions, for the session's user only.
   assert.equal((await fetch(base + '/predyx/me/transactions')).status, 401);
   const mine = (await (await kit('/me/transactions?limit=5')).json()) as { transactions: Array<{ type: string }> };
@@ -255,5 +255,5 @@ test('live: /predyx/events sends each browser its own user\'s events and every m
 
   const trades = (await (await fetch(`${base}/predyx/markets/${m.marketId}/trades?limit=5`)).json()) as { trades: Array<{ side: string; trader: string }> };
   assert.equal(trades.trades[0]!.side, 'buy');
-  assert.match(trades.trades[0]!.trader, /^pu_[0-9a-f]{8}$/);
+  assert.match(trades.trades[0]!.trader, /^(you|trader-[0-9a-f]{6})$/);
 });

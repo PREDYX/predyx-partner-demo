@@ -277,7 +277,9 @@ export function createMarketSim(o: MarketSimOptions = {}) {
     s.volume += sats;
     s.traders.add(trader);
     const t = { marketId: s.raw.marketId, tradeId: randomUUID(), side, outcomeId, shares: round(shares), price: round(price, 3), amountSats: sats.toString(), trader: pseudonym(trader), at: now() };
-    s.trades.unshift(t);
+    // The bridge's trades list names the user (the SDK handler turns it into an alias); the
+    // public stream never does.
+    s.trades.unshift({ ...t, externalUserId: trader, createdAt: t.at });
     if (s.trades.length > 100) s.trades.length = 100;
     o.emit?.('trade', t);
     nudge(s, outcomeId, (side === 'buy' ? 1 : -1) * Math.min(0.04, Number(sats) / s.liquidity));
@@ -742,7 +744,7 @@ export function createMarketSim(o: MarketSimOptions = {}) {
       if (method === 'GET' && c === 'positions') return json(200, positionsView(userId, q.get('status') ?? 'open'));
       if (method === 'GET' && c === 'transactions') {
         const limit = Math.min(Math.max(Number(q.get('limit') ?? 25) || 25, 1), 100);
-        return json(200, { transactions: (ledger.get(userId) ?? []).slice(0, limit), nextCursor: null });
+        return json(200, { entries: (ledger.get(userId) ?? []).slice(0, limit), nextCursor: null });
       }
       if (method === 'GET' && c === 'orders') {
         const marketId = q.get('marketId');
