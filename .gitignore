@@ -5,3 +5,8 @@ secrets/
 *.log
 *.tgz
 results/
+.env.*
+!.env.example
+*.local.*
+*.local.env
+data-*/

@@ -197,7 +197,7 @@ export const scenarios: Scenario[] = [
       const id = await fundedUser(c, 'u06b', amount);
       const m = await newMarket(c, 'E2E-06b void');
       await c.client.trades.create({ externalUserId: id, marketId: m.marketId, outcomeId: m.outcomes[1]!.outcomeId, side: 'buy', amountSats: '500' });
-      // Void after the fill: a void right behind a queued buy is a known open issue (02-yol-haritasi).
+      // Void after the fill settles, so the refund covers a settled position.
       await waitFor('the buy fill', async () => big((await c.client.users.get(id)).availableSats) < amount, 30_000);
       await new Promise((r) => setTimeout(r, 1500));
       await c.client.markets.void(m.marketId);
