@@ -19,7 +19,7 @@
     "ui-kit:sync": "node scripts/sync-ui-kit.mjs"
   },
   "dependencies": {
-    "@predyx/partner-sdk": "file:../partner-sdk",
+    "@predyx/partner-sdk": "github:PREDYX/predyx-partner-sdk#master",
     "socket.io": "4.8.1",
     "socket.io-client": "4.8.1"
   },

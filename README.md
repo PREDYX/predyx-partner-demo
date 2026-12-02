@@ -2,6 +2,8 @@
 
 A small but complete prediction-market site built only on `@predyx/partner-sdk` and the partner UI kit. Every user page is made of the kit's web components, which load their data from this site's `/predyx/*` (the SDK handler); the site adds its own login, header and back office. Read `src/app.ts`: every server-side Predyx call is one `client.` line (`src/views.ts` only places components and renders the admin forms). Nothing on the pages is hard-coded: markets, prices, balances and positions all come from the SDK.
 
+It is a reference to read and copy from, not a hosted product: run it on your machine in test mode (no account, no real money) and lift what you need into your own site.
+
 ![Home](docs/screenshots/home.jpg)
 
 | Page | Made of | SDK calls (through the handler unless noted) |
@@ -45,7 +47,22 @@ Log in as anyone, open Admin (footer) → Users → give yourself some sats, the
 
 Every user page is built from the partner UI kit's web components (see the kit's component book, `docs/book/index.html` in the kit repo). The browser loads `vendor/predyx-ui-kit.bundle.js` (served at `/assets/predyx-ui-kit.js`); after changing the kit, build it there (`npm run build`) and copy it in with `npm run ui-kit:sync` (or `npm run ui-kit:sync -- <path to the kit>`). The kit talks only to this site's `/predyx/*` (the SDK handler: the API key stays on the server, the session decides the user). Live mode: set `PREDYX_PUBLISHABLE_KEY` for the public price stream (otherwise the kit polls every few seconds) and `DEMO_LIVE_EVENTS=true` for the partner event stream. The theme is plain CSS custom properties in `src/pages.ts` (`--predyx-*`).
 
-Screenshots: [home](docs/screenshots/home.jpg), [quick trade](docs/screenshots/quick-trade.jpg), [markets](docs/screenshots/markets.jpg), [market](docs/screenshots/market.jpg), [portfolio](docs/screenshots/portfolio.jpg), [admin treasury](docs/screenshots/admin-treasury.jpg), [admin markets](docs/screenshots/admin-markets.jpg).
+### Screenshots (test mode)
+
+| Markets | Market |
+| --- | --- |
+| ![Markets](docs/screenshots/markets.jpg) | ![Market](docs/screenshots/market.jpg) |
+| **Portfolio** | **Quick trade** |
+| ![Portfolio](docs/screenshots/portfolio.jpg) | ![Quick trade](docs/screenshots/quick-trade.jpg) |
+| **Admin → Treasury** | **Admin → Markets** |
+| ![Admin treasury](docs/screenshots/admin-treasury.jpg) | ![Admin markets](docs/screenshots/admin-markets.jpg) |
+
+On a phone:
+
+<p>
+  <img src="docs/screenshots/mobile-market.jpg" alt="Market on a phone" width="260">
+  <img src="docs/screenshots/mobile-portfolio.jpg" alt="Portfolio on a phone" width="260">
+</p>
 
 ## Against a real bridge
 
