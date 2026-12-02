@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
-import { PredyxApiError, PredyxClient, type Market } from '@predyx/partner-sdk';
+import { PredyxApiError, PredyxClient, type Market } from '@predyxcom/partner-sdk';
 import { loadConfig } from '../src/config.ts';
 import { createPredyx } from '../src/predyx.ts';
 

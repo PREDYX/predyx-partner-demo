@@ -1,4 +1,4 @@
-import { createTestBridge, generateKeyPair, PredyxClient } from '@predyx/partner-sdk';
+import { createTestBridge, generateKeyPair, PredyxClient } from '@predyxcom/partner-sdk';
 import type { DemoConfig } from './config.ts';
 import { createMarketSim } from './sim.ts';
 import { createStreamBus, type StreamBus } from './streams.ts';

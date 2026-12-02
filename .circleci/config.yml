@@ -10,7 +10,7 @@ version: 2.1
 #   POST https://circleci.com/api/v2/project/<slug>/pipeline
 #   {"branch":"development","parameters":{"e2e_only":true}}
 #
-# Needs: context predyx-partner-repos (PARTNER_SDK_REPO, BRIDGE_AUTH_REPO: git URLs readable with
+# Needs: context predyx-partner-repos (BRIDGE_AUTH_REPO: git URL readable with
 # the project's checkout key); predyx-<env>-ssh-secrets; predyx-partner-demo-<env> (plain
 # settings); predyx-<env>-infisical-secrets (Infisical machine identity).
 
@@ -32,11 +32,8 @@ commands:
     steps:
       - checkout
       - run:
-          name: Check out partner-sdk next to this repo
-          command: git clone --depth 1 "$PARTNER_SDK_REPO" ../partner-sdk
-      - run:
-          name: Install (SDK built and packed, installed like a partner would)
-          command: scripts/install-sdk.sh ../partner-sdk
+          name: Install (the SDK from npm, as a partner installs it)
+          command: npm ci --no-audit --no-fund
 
   write_env:
     parameters:

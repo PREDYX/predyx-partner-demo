@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
-import { PredyxApiError, PredyxNetworkError, type Market, type Middleware, type PartnerEvent } from '@predyx/partner-sdk';
+import { PredyxApiError, PredyxNetworkError, type Market, type Middleware, type PartnerEvent } from '@predyxcom/partner-sdk';
 import type { DemoConfig } from './config.ts';
 import { EventSync } from './events.ts';
 import { HttpError, json, readBody, readForm, redirect, send } from './http.ts';

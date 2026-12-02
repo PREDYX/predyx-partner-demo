@@ -1,4 +1,4 @@
-import type { PredyxClient } from '@predyx/partner-sdk';
+import type { PredyxClient } from '@predyxcom/partner-sdk';
 
 /**
  * Test mode only: a few example markets so the site is not empty on first start. They are made

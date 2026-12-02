@@ -1,4 +1,4 @@
-import { openEventStream, verifyWebhook, WebhookVerificationError, type EventStream, type PartnerEvent, type PredyxClient } from '@predyx/partner-sdk';
+import { openEventStream, verifyWebhook, WebhookVerificationError, type EventStream, type PartnerEvent, type PredyxClient } from '@predyxcom/partner-sdk';
 import type { DemoStore, HandledEvent } from './store.ts';
 
 /**

@@ -1,4 +1,4 @@
-import { generateKeyPair, PredyxClient, signRequest, toPrivateKey, type Market } from '@predyx/partner-sdk';
+import { generateKeyPair, PredyxClient, signRequest, toPrivateKey, type Market } from '@predyxcom/partner-sdk';
 import { check, eq, rejects, type Ctx, type Scenario } from './runner.ts';
 import { idorScenario } from './idor.ts';
 

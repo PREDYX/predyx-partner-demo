@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import type { PredyxClient } from '@predyx/partner-sdk';
+import type { PredyxClient } from '@predyxcom/partner-sdk';
 import type { DemoConfig } from '../src/config.ts';
 
 /**

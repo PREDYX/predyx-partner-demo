@@ -1,6 +1,6 @@
 # Predyx partner demo
 
-A small but complete prediction-market site built only on `@predyx/partner-sdk` and the partner UI kit. Every user page is made of the kit's web components, which load their data from this site's `/predyx/*` (the SDK handler); the site adds its own login, header and back office. Read `src/app.ts`: every server-side Predyx call is one `client.` line (`src/views.ts` only places components and renders the admin forms). Nothing on the pages is hard-coded: markets, prices, balances and positions all come from the SDK.
+A small but complete prediction-market site built only on `@predyxcom/partner-sdk` and the partner UI kit. Every user page is made of the kit's web components, which load their data from this site's `/predyx/*` (the SDK handler); the site adds its own login, header and back office. Read `src/app.ts`: every server-side Predyx call is one `client.` line (`src/views.ts` only places components and renders the admin forms). Nothing on the pages is hard-coded: markets, prices, balances and positions all come from the SDK.
 
 It is a reference to read and copy from, not a hosted product: run it on your machine in test mode (no account, no real money) and lift what you need into your own site.
 

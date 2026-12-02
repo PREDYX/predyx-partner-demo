@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createTestBridge } from '@predyx/partner-sdk';
+import { createTestBridge } from '@predyxcom/partner-sdk';
 
 /**
  * Test mode market simulator. The SDK's in-memory test bridge (`createTestBridge`) keeps the

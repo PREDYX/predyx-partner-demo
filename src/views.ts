@@ -1,4 +1,4 @@
-import type { Market } from '@predyx/partner-sdk';
+import type { Market } from '@predyxcom/partner-sdk';
 import { cents, esc, jsonBlock, label, satsCompact, satsShort, stat, when } from './pages.ts';
 
 /**

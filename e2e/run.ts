@@ -2,8 +2,8 @@
 // Level: E2E_LEVEL=test|stub|full; default `test` in PREDYX_MODE=test, otherwise `full`.
 // Prod: E2E_READ_ONLY=yes runs only the scenarios that move no money.
 // Report: printed; JUnit XML too when E2E_JUNIT=<file> (CircleCI store_test_results).
-import { PredyxClient } from '@predyx/partner-sdk';
-import { responseChecker, type PredyxContractError } from '@predyx/partner-sdk/contract';
+import { PredyxClient } from '@predyxcom/partner-sdk';
+import { responseChecker, type PredyxContractError } from '@predyxcom/partner-sdk/contract';
 import { loadConfig } from '../src/config.ts';
 import { createPredyx } from '../src/predyx.ts';
 import { report, runAll, writeJUnit, type Level, type Result } from './runner.ts';
@@ -19,7 +19,7 @@ if (cfg.deployEnv === 'prod' && !readOnly && process.env.E2E_ALLOW_PROD !== 'yes
 }
 
 // The suite checks the SDK contract: in test mode it runs on the SDK's test bridge alone.
-// Every answer is checked against the API document (@predyx/partner-sdk/contract). On `full` a
+// Every answer is checked against the API document (@predyxcom/partner-sdk/contract). On `full` a
 // mismatch fails the CONTRACT line; on `test` and `stub` (in-memory bridge, stub core) it is
 // reported only: those answer with stand-in shapes.
 const contract: PredyxContractError[] = [];

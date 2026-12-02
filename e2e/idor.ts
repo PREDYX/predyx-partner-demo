@@ -1,12 +1,12 @@
-import { PredyxApiError, PredyxClient, type Market } from '@predyx/partner-sdk';
-import { checkRequest, PARTNER_REQUEST_OPERATIONS, type RequestSchema } from '@predyx/partner-sdk/contract';
+import { PredyxApiError, PredyxClient, type Market } from '@predyxcom/partner-sdk';
+import { checkRequest, PARTNER_REQUEST_OPERATIONS, type RequestSchema } from '@predyxcom/partner-sdk/contract';
 import { check, type Ctx, type Scenario } from './runner.ts';
 
 /**
  * SEC-IDOR: every route of the API document that takes an id is called by a second partner with
  * the first partner's ids (path, query and body). Each must answer 404, exactly as for an id that
  * does not exist, and nothing of the first partner may change. The route list comes from the
- * OpenAPI document (`@predyx/partner-sdk/contract`), so a new route with an id is covered without
+ * OpenAPI document (`@predyxcom/partner-sdk/contract`), so a new route with an id is covered without
  * touching this file; a route whose id kind is unknown here fails the scenario instead of being
  * skipped.
  */
